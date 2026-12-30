@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { StandardDialog } from '@/shared/components/StandardDialog';
@@ -26,7 +26,8 @@ import { useTranslation } from "react-i18next";
 export function SalesWorkspace() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [viewFilter, setViewFilter] = useState<SalesPaymentFilter>('all');
   const [cashierFilter, setCashierFilter] = useState('all');
   // INV-VAN-SALES-LIST-DATE-FILTER: bare YYYY-MM-DD dates for the

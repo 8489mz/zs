@@ -762,7 +762,8 @@ export class PurchasesWriteUpdateService {
       // that already committed.
       const auditNotes: string[] = [];
       if (!normalizeBillNumber(effectiveSupplierInvoiceNo) && payload.confirmedNoSupplierInvoiceNo === true) {
-        auditNotes.push('شراء نقدي بدون فاتورة مورد بتأكيد صريح من المستخدم');
+        const paymentLabel = payload.paymentType === 'credit' ? 'آجل' : 'نقدي';
+        auditNotes.push(`شراء ${paymentLabel} بدون فاتورة مورد بتأكيد صريح من المستخدم`);
       }
       if (duplicateCheck.hasSuspiciousDuplicates && payload.confirmedDuplicateWarning === true) {
         const matches = duplicateCheck.matches.map((m) => `${m.docNo} (${m.reason}، ${m.total})`).join('، ');

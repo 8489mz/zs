@@ -460,6 +460,8 @@ export const vanDriverCoreApi = {
     httpStatus?: number;
     attempts?: number;
     quarantineReason?: 'non_retryable_http' | 'max_attempts_exceeded' | 'legacy_unscoped';
+    customerId?: number;
+    amount?: number;
   }): Promise<{ ok: boolean; notified?: boolean; deduplicated?: boolean }> => {
     return http('/api/driver-portal/van-sales/offline-quarantine-alert', {
       method: 'POST',

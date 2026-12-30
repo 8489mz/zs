@@ -521,6 +521,12 @@ async function main(): Promise<void> {
         confirmedNoSupplierInvoiceNo: true,
       });
       assert.ok(cashId > 0, 'cash with explicit no-invoice confirmation posts');
+      const creditNoNoId = await createOriginal(svc, {
+        paymentType: 'credit',
+        supplierInvoiceNo: undefined,
+        confirmedNoSupplierInvoiceNo: true,
+      });
+      assert.ok(creditNoNoId > 0, 'credit with explicit no-invoice confirmation posts and audits');
       assert.ok(
         auditDetails.some((d) => d.includes('بدون فاتورة مورد بتأكيد صريح')),
         'cash no-invoice confirmation is audited',

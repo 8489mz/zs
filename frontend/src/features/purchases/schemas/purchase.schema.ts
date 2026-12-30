@@ -25,14 +25,15 @@ export const purchaseHeaderSchema = z.object({
   projectId: z.string().optional().nullable(),
   termsTemplate: z.string().optional().nullable(),
 }).superRefine((values, ctx) => {
-  // INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE: credit posted purchases
-  // always carry the supplier document number; cash without one needs
-  // the explicit no-invoice confirmation. The server enforces the same.
-  if (values.paymentType === 'credit' && !values.supplierInvoiceNo?.trim()) {
-    ctx.addIssue({ code: 'custom', path: ['supplierInvoiceNo'], message: 'رقم فاتورة المورد إجباري في الشراء الآجل' });
-  }
-  if (values.paymentType === 'cash' && !values.supplierInvoiceNo?.trim() && values.confirmedNoSupplierInvoiceNo !== true) {
-    ctx.addIssue({ code: 'custom', path: ['supplierInvoiceNo'], message: 'أدخل رقم فاتورة المورد أو أكد أن الشراء النقدي بدون فاتورة مورد' });
+  // INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE: both credit and cash
+  // posted purchases either carry the supplier document number or the
+  // explicit no-invoice confirmation (audited server-side).
+  if (!values.supplierInvoiceNo?.trim() && values.confirmedNoSupplierInvoiceNo !== true) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['supplierInvoiceNo'],
+      message: 'أدخل رقم فاتورة المورد أو أكد أن هذا الشراء بدون فاتورة مورد',
+    });
   }
 });
 

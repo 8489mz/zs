@@ -2,7 +2,7 @@ import type { CashPayoutSourceState } from '@/shared/hooks/useCashPayoutSource';
 import imageCompression from 'browser-image-compression';
 import type { Dispatch, SetStateAction } from 'react';
 import { purchasesApi } from '@/features/purchases/api/purchases.api';
-import { toast } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 import type { useCreatePurchaseMutation } from '@/features/purchases/hooks/useCreatePurchaseMutation';
 import type { usePurchaseComposerCatalog } from '@/features/purchases/hooks/usePurchaseComposerCatalog';
 import type { useTranslation } from '../../../utils/i18n-purchase-prototype';
@@ -222,8 +222,35 @@ export function usePurchaseOrderSubmit({
       setInlineMessage({ tone: 'error', text });
       toast.error(text);
     };
+    let effectiveConfirmedNoInvoice = confirmedNoSupplierInvoiceNo;
     const validation = validateBeforeConfirm();
     if (!validation.valid) {
+      const onlyMissingSupplierInvoiceNo =
+        Boolean(validation.errors.supplierInvoiceNo) &&
+        !validation.errors.supplier &&
+        !validation.errors.requiredDate &&
+        !validation.errors.date &&
+        !validation.errors.currency &&
+        Object.keys(validation.errors.rows).length === 0;
+      if (onlyMissingSupplierInvoiceNo) {
+        const proceedWithoutNo = await systemConfirm({
+          title: 'حفظ بدون رقم فاتورة مورد؟',
+          message:
+            'لم يتم إدخال رقم فاتورة المورد. لو المورد ورّد بدون فاتورة مطبوعة، يمكنك الحفظ الآن وسيُوثّق ذلك تلقائياً في سجل المراجعة.',
+          confirmText: 'نعم، حفظ بدون رقم',
+          cancelText: 'إدخال الرقم',
+        });
+        if (proceedWithoutNo) {
+          effectiveConfirmedNoInvoice = true;
+          setConfirmedNoSupplierInvoiceNo(true);
+          setValidationErrors({ rows: {} });
+        } else {
+          setValidationErrors(validation.errors);
+          setDocumentStatus('draft');
+          focusFirstInvalidField({ kind: 'field', field: 'supplierInvoiceNo' });
+          return;
+        }
+      } else {
       setValidationErrors(validation.errors);
       setDocumentStatus('draft');
       
@@ -260,6 +287,7 @@ export function usePurchaseOrderSubmit({
       showConfirmError(errorMsg);
       focusFirstInvalidField(validation.firstInvalidTarget ?? null);
       return;
+      }
     }
 
     const selectedSupplierObj = suppliers.find(s => s.name === supplier);
@@ -290,7 +318,7 @@ export function usePurchaseOrderSubmit({
     const values = {
       supplierId,
       supplierInvoiceNo: supplierInvoiceNo.trim() || undefined,
-      confirmedNoSupplierInvoiceNo,
+      confirmedNoSupplierInvoiceNo: effectiveConfirmedNoInvoice,
       confirmedDuplicateWarning,
       paymentType,
       cashSource: paymentType === 'cash' ? cashPayout.submittedCashSource : undefined,

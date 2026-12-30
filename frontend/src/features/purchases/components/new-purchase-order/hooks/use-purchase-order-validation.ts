@@ -49,7 +49,7 @@ export function usePurchaseOrderValidation({
   currencyInputRef,
   suppliers,
   supplier,
-  paymentType,
+  paymentType: _paymentType,
   supplierInvoiceNo,
   confirmedNoSupplierInvoiceNo,
   t,
@@ -148,13 +148,10 @@ export function usePurchaseOrderValidation({
     }
 
     // INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE (client mirror; server
-    // enforces): credit needs the supplier document number, cash
-    // without one needs the explicit confirmation.
-    if (!supplierInvoiceNo.trim() && paymentType === 'credit') {
-      nextErrors.supplierInvoiceNo = 'رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.';
-      addFirstTarget({ kind: 'field', field: 'supplierInvoiceNo' });
-    } else if (!supplierInvoiceNo.trim() && paymentType === 'cash' && !confirmedNoSupplierInvoiceNo) {
-      nextErrors.supplierInvoiceNo = 'أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.';
+    // enforces): either the supplier document number or the explicit
+    // no-invoice confirmation (for both credit and cash).
+    if (!supplierInvoiceNo.trim() && !confirmedNoSupplierInvoiceNo) {
+      nextErrors.supplierInvoiceNo = 'أدخل رقم فاتورة المورد، أو أكّد أن هذا الشراء بدون فاتورة مورد.';
       addFirstTarget({ kind: 'field', field: 'supplierInvoiceNo' });
     }
 

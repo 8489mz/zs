@@ -128,14 +128,14 @@ export function PurchaseComposer({ products, suppliers, categories, branches, lo
             <input
               type="text"
               maxLength={100}
-              placeholder="رقم الفاتورة الورقية من المورد (إجباري في الآجل)"
+              placeholder="رقم الفاتورة الورقية من المورد (أو علّم «بدون فاتورة مورد»)"
               {...headerForm.register('supplierInvoiceNo')}
               disabled={mutation.isPending}
             />
-            {headerForm.watch('paymentType') === 'cash' && !String(headerForm.watch('supplierInvoiceNo') || '').trim() ? (
+            {!String(headerForm.watch('supplierInvoiceNo') || '').trim() ? (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
                 <input type="checkbox" {...headerForm.register('confirmedNoSupplierInvoiceNo')} disabled={mutation.isPending} />
-                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+                <span>هذا الشراء بدون فاتورة مورد (سيُوثّق في المراجعة)</span>
               </label>
             ) : null}
           </Field>

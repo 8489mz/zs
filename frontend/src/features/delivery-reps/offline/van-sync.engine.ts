@@ -52,6 +52,9 @@ function notifyQuarantinedItemNonBlocking(params: {
       ? params.httpStatus
       : undefined;
   try {
+    const rawPayload = (params.item.payload || {}) as Record<string, unknown>;
+    const customerIdNum = Number(rawPayload.customerId);
+    const amountNum = Number(rawPayload.amount ?? rawPayload.total ?? rawPayload.totalAmount ?? rawPayload.paidAmount);
     void Promise.resolve(
       vanSalesApi.reportOfflineQuarantine({
         clientTxId: params.item.clientTxId,
@@ -61,6 +64,8 @@ function notifyQuarantinedItemNonBlocking(params: {
         httpStatus: safeStatus,
         attempts: params.attempts,
         quarantineReason: params.quarantineReason,
+        ...(Number.isInteger(customerIdNum) && customerIdNum > 0 ? { customerId: customerIdNum } : {}),
+        ...(Number.isFinite(amountNum) && amountNum >= 0 ? { amount: amountNum } : {}),
       } as Parameters<typeof vanSalesApi.reportOfflineQuarantine>[0]),
     ).catch(() => undefined);
   } catch {

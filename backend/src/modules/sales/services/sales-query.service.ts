@@ -185,6 +185,8 @@ export class SalesQueryService {
 
     if (search) {
       const cleanSearch = search.replace(/[-\/_.\s]/g, '');
+      const cleanAmount = search.replace(/[,\s]/g, '');
+      const parsedAmount = /^\d+(?:\.\d{1,3})?$/.test(cleanAmount) ? Number(cleanAmount) : NaN;
       qb = qb.where((eb) => {
         const clauses: any[] = [
           eb('s.doc_no', 'ilike', `%${search}%`),
@@ -197,6 +199,9 @@ export class SalesQueryService {
         ];
         if (hasNumericId && search.length <= 6) {
           clauses.push(eb('s.id', '=', numericId));
+        }
+        if (Number.isFinite(parsedAmount) && parsedAmount > 0) {
+          clauses.push(sql<boolean>`ABS(COALESCE(s.total, 0) - ${parsedAmount}) < 0.005`);
         }
         return eb.or(clauses);
       });

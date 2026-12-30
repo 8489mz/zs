@@ -454,4 +454,14 @@ export class ReportOfflineQuarantineDto {
   @IsString()
   @IsIn(['non_retryable_http', 'max_attempts_exceeded', 'legacy_unscoped'])
   quarantineReason?: 'non_retryable_http' | 'max_attempts_exceeded' | 'legacy_unscoped';
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  customerId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  amount?: number;
 }

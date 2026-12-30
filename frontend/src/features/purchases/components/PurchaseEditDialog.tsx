@@ -189,12 +189,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     }
     const legacyNoNumber =
       isAmend && !String(purchase?.supplierInvoiceNo || '').trim() && paymentType === (purchase?.paymentType || 'cash');
-    if (paymentType === 'credit' && !supplierInvoiceNo.trim() && !legacyNoNumber) {
-      setLocalError('رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.');
-      return;
-    }
-    if (paymentType === 'cash' && !supplierInvoiceNo.trim() && !confirmedNoSupplierInvoiceNo) {
-      setLocalError('أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.');
+    if (!supplierInvoiceNo.trim() && !confirmedNoSupplierInvoiceNo && !legacyNoNumber) {
+      setLocalError('أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء بدون فاتورة مورد.');
       return;
     }
     if (discount < 0) {
@@ -266,10 +262,10 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
           </Field>
           <Field label="رقم فاتورة المورد" hint={isAmend && !String(purchase.supplierInvoiceNo || '').trim() ? 'الفاتورة الأصلية بدون رقم؛ لو الرقم موجود أدخله، ولو مش متاح هيتسجل استثناء فاتورة قديمة في التدقيق' : undefined}>
             <input type="text" maxLength={100} value={supplierInvoiceNo} onChange={(e) => { setSupplierInvoiceNo(e.target.value); if (e.target.value.trim()) setConfirmedNoSupplierInvoiceNo(false); }} disabled={isBusy} placeholder="الرقم كما هو على فاتورة المورد" />
-            {paymentType === 'cash' && !supplierInvoiceNo.trim() ? (
+            {!supplierInvoiceNo.trim() ? (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
                 <input type="checkbox" checked={confirmedNoSupplierInvoiceNo} onChange={(e) => setConfirmedNoSupplierInvoiceNo(e.target.checked)} disabled={isBusy} />
-                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+                <span>هذا الشراء بدون فاتورة مورد</span>
               </label>
             ) : null}
           </Field>

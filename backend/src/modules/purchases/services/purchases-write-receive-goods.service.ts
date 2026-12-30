@@ -561,10 +561,11 @@ export class PurchasesWriteReceiveGoodsService {
       }
 
       if (cashNoNumberConfirmed && this.audit && typeof this.audit.logWithExecutor === 'function') {
+        const paymentLabel = purchase.payment_type === 'credit' ? 'آجل' : 'نقدي';
         await this.audit.logWithExecutor(
           trx,
-          'استلام بضاعة شراء نقدي بدون فاتورة مورد',
-          `تم استلام وترحيل فاتورة شراء نقدية #${purchaseId} بدون رقم فاتورة مورد بتأكيد صريح من ${auth.username}`,
+          `استلام بضاعة شراء ${paymentLabel} بدون فاتورة مورد`,
+          `تم استلام وترحيل فاتورة شراء (${paymentLabel}) #${purchaseId} بدون رقم فاتورة مورد بتأكيد صريح من ${auth.username}`,
           auth,
         );
       }
