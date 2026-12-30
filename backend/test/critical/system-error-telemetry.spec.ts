@@ -6,6 +6,7 @@ import {
   classifyBackendException,
   classifyDesktopError,
   classifyFrontendError,
+  formatSystemErrorDigestHtml,
   formatSystemErrorTelegramHtml,
   resolveChannelLabel,
   sanitizeTelemetryText,
@@ -387,6 +388,25 @@ async function main(): Promise<void> {
     if (prevMode === undefined) delete process.env.APP_MODE;
     else process.env.APP_MODE = prevMode;
   }
+
+  // INV-ERROR-ALERT-VERSION: 4h digest names client build + first frame.
+  const digest = formatSystemErrorDigestHtml([
+    {
+      channelLabel: 'أونلاين (فان) — خطأ شاشة',
+      route: '/van-sales',
+      errorCode: 'window.error',
+      sampleMessage: 'Maximum call stack size exceeded.',
+      suppressedCount: 1,
+      totalCount: 2,
+      affectedTenantsCount: 1,
+      lastTenantName: null,
+      fingerprint: 'fp1',
+      buildId: 'v1.1.54 (b775d91)',
+      sampleStack: 'RangeError: Maximum call stack\n    at onFocus (decimal-input.tsx:10)',
+    },
+  ]);
+  assert.ok(digest.includes('v1.1.54 (b775d91)'), 'digest must name client version/build');
+  assert.ok(digest.includes('decimal-input'), 'digest must carry first stack frame');
 
   console.log('system-error-telemetry.spec: ok');
 }

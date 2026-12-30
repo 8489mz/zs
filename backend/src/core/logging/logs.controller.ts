@@ -270,6 +270,7 @@ export class LogsController {
               ? record.userAgent
               : readSingleHeader(req?.headers?.['user-agent']) || undefined,
           buildId: typeof record.buildId === 'string' ? record.buildId : undefined,
+          appVersion: typeof record.appVersion === 'string' ? record.appVersion : undefined,
           chunkUrl: typeof record.chunkUrl === 'string' ? record.chunkUrl : undefined,
           apiStatus,
           apiCode,

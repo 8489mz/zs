@@ -274,6 +274,8 @@ export async function runSuppressedIssuesDigest(
         'occurrence_count',
         'affected_tenants_count',
         'last_tenant_name',
+        'last_build_id',
+        'sample_stack',
       ])
       .where('suppressed_since_notify', '>', 0)
       .where('pending_notify', '=', false)
@@ -295,6 +297,8 @@ export async function runSuppressedIssuesDigest(
       affectedTenantsCount: Number(r.affected_tenants_count || 0),
       lastTenantName: r.last_tenant_name,
       fingerprint: r.fingerprint,
+      buildId: r.last_build_id,
+      sampleStack: r.sample_stack,
     })),
   );
 

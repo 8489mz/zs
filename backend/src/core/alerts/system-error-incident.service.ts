@@ -77,6 +77,7 @@ export interface RecordFrontendErrorInput {
   url?: string | null;
   userAgent?: string | null;
   buildId?: string | null;
+  appVersion?: string | null;
   chunkUrl?: string | null;
   apiStatus?: number | null;
   apiCode?: string | null;
@@ -526,7 +527,12 @@ export class SystemErrorIncidentService {
       topFrames,
       componentFrames,
       route: normalizedRoute,
-      buildId: sanitizeTelemetryText(input.buildId || 'unknown', 80),
+      // INV-ERROR-ALERT-VERSION: version + build together, so the
+      // instant alert and the 4h digest both name the client's build.
+      buildId: sanitizeTelemetryText(
+        input.appVersion ? `v${input.appVersion} (${input.buildId || 'unknown'})` : input.buildId || 'unknown',
+        80,
+      ),
       platform,
       tenantId: input.tenantId || null,
       tenantName: tenantMeta.name,
