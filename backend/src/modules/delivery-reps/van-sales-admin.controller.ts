@@ -600,7 +600,7 @@ export class VanSalesAdminController {
   // Transfer-under-review (migration 0383): the accountant matches
   // pending non-cash van amounts against the bank/wallet statement.
   @Get('transfer-reviews')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async listPendingTransferReviews(
     @Req() req: RequestWithAuth,
     @Query('repId') repId?: string,
@@ -611,7 +611,7 @@ export class VanSalesAdminController {
   }
 
   @Post('transfer-reviews/:kind/:id/confirm')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   @UseInterceptors(IdempotencyInterceptor)
   async confirmTransferReview(
     @Req() req: RequestWithAuth,
@@ -727,14 +727,14 @@ export class VanSalesAdminController {
   }
 
   @Get('quarantine-resolutions')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async listQuarantineResolutions(@Req() req: RequestWithAuth, @Query('status') status?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
     return this.vanSalesService.listQuarantineResolutions(tenantId, status);
   }
 
   @Post('quarantine-resolutions/:id/decide')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async decideQuarantineResolution(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
@@ -765,7 +765,7 @@ export class VanSalesAdminController {
   }
 
   @Get('financial-ledger/waivers-audit')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async getWaiversAuditReport(
     @Req() req: RequestWithAuth,
     @Query('dateFrom') dateFrom?: string,
@@ -783,7 +783,7 @@ export class VanSalesAdminController {
   }
 
   @Get('financial-ledger/:id/case')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async getShortageCase(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
@@ -802,7 +802,7 @@ export class VanSalesAdminController {
   }
 
   @Post('financial-ledger/:id/correct-as-transfer')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   @UseInterceptors(IdempotencyInterceptor)
   @RequireIdempotencyKey()
   async correctShortageAsTransfer(
@@ -816,7 +816,7 @@ export class VanSalesAdminController {
   }
 
   @Post('financial-ledger/:id/mark-under-review')
-  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @RequirePermissions('deliveryRepsAdmin')
   async markShortageUnderReview(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
