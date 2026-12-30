@@ -8,6 +8,32 @@ export interface DetachedUpdaterLaunchResult {
   method: 'win32-start-process' | 'posix-detached-spawn';
 }
 
+const STRIPPED_ELECTRON_BACKEND_ENV_KEYS = [
+  'ELECTRON_RUN_AS_NODE',
+  'ELECTRON_NO_ATTACH_CONSOLE',
+  'NODE_OPTIONS',
+  'NODE_COMPILE_CACHE',
+] as const;
+
+/**
+ * Strips Electron forked-backend runtime variables (especially `ELECTRON_RUN_AS_NODE=1`)
+ * before launching `ApplyAndRestart.ps1`. If inherited by the updater, relaunching
+ * `ZSystems POS.exe` boots Electron in headless Node CLI mode and exits immediately
+ * with status 0 instead of starting the desktop application.
+ */
+export function buildSanitizedUpdaterEnv(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  extraEnv: Record<string, string> = {},
+): NodeJS.ProcessEnv {
+  const sanitized: NodeJS.ProcessEnv = { ...baseEnv };
+  for (const key of Object.keys(sanitized)) {
+    if (STRIPPED_ELECTRON_BACKEND_ENV_KEYS.some((blocked) => blocked.toLowerCase() === key.toLowerCase())) {
+      delete sanitized[key];
+    }
+  }
+  return { ...sanitized, ...extraEnv };
+}
+
 /**
  * Resolves the canonical Windows PowerShell 5.1 executable path so launching
  * never depends on an altered PATH inside packaged Electron environments.
@@ -66,12 +92,11 @@ export function spawnDetachedApplyScript(applyScript: string, portableRoot: stri
         cwd: portableRoot,
         windowsHide: true,
         encoding: 'utf8',
-        env: {
-          ...process.env,
+        env: buildSanitizedUpdaterEnv(process.env, {
           ZS_UPDATER_PSEXE: psExe,
           ZS_UPDATER_SCRIPT: applyScript,
           ZS_UPDATER_ROOT: portableRoot,
-        },
+        }),
         timeout: 15_000,
       },
     );
@@ -126,6 +151,7 @@ export function spawnDetachedApplyScript(applyScript: string, portableRoot: stri
     stdio: 'ignore',
     windowsHide: true,
     cwd: portableRoot,
+    env: buildSanitizedUpdaterEnv(process.env),
   });
   if (!ps.pid) {
     throw new Error('Could not launch the offline updater process');
