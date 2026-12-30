@@ -802,7 +802,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
               htmlFor="van-supervisor-pin"
               style={{ color: '#c2410c', fontWeight: 800, fontSize: '12px' }}
             >
-              رمز المشرف (PIN) — أدخل الرمز المعتمد من المشرف أو خفّض الخصم
+              كود موافقة الخصم (OTP) أو رمز المشرف (PIN) — أدخل الكود من المشرف أو خفّض الخصم
             </label>
             <input
               id="van-supervisor-pin"
@@ -814,7 +814,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
                 setSupervisorPin(e.target.value);
                 setValidationError('');
               }}
-              placeholder="كود المشرف PIN"
+              placeholder="كود OTP (6 أرقام) أو رمز المشرف PIN"
               style={{
                 height: '38px',
                 borderRadius: '7px',
@@ -826,7 +826,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
                 letterSpacing: '2px',
               }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
             <span style={{ color: '#9a3412', fontSize: '11px', fontWeight: 600 }}>
-              يتم التحقق من الرمز عبر الخادم ولا يُحفظ على الجهاز — يتطلب اعتماد الخصم الإضافي اتصالاً بالإنترنت.
+              اطلب كود موافقة لمرة واحدة (OTP) من المشرف بالتليفون — يُستهلك على هذه الفاتورة فقط ولا يُحفظ على الجهاز.
             </span>
           </div>
         )}

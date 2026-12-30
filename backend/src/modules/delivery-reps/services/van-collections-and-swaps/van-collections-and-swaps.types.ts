@@ -31,7 +31,8 @@ export type VanCollectionsAndSwapsDeps = {
     supervisorId?: number;
     supervisorName?: string;
     supervisorRole?: string;
-    approvalMode?: 'pin' | 'account';
+    approvalMode?: 'pin' | 'account' | 'otp';
+    otpId?: number;
   }>;
   moveVanStock: (
     trx: Kysely<Database>,

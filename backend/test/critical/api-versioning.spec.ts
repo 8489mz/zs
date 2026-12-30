@@ -159,6 +159,7 @@ import { DeliveryRepsController } from '../../src/modules/delivery-reps/delivery
 import { DriverPortalController } from '../../src/modules/delivery-reps/driver-portal.controller';
 import { VanReportsController } from '../../src/modules/delivery-reps/van-reports/van-reports.controller';
 import { VanSalesAdminController } from '../../src/modules/delivery-reps/van-sales-admin.controller';
+import { VanDiscountOtpController } from '../../src/modules/delivery-reps/controllers/van-discount-otp.controller';
 import { VanSalesController } from '../../src/modules/delivery-reps/van-sales.controller';
 import { GccShippingController } from '../../src/modules/gcc-shipping/gcc-shipping.controller';
 import {
@@ -271,6 +272,7 @@ const CONTROLLERS = [
   DriverPortalController,
   VanReportsController,
   VanSalesAdminController,
+  VanDiscountOtpController,
   VanSalesController,
   GccShippingController,
   BiometricAttendanceController,
@@ -445,7 +447,12 @@ const CONTROLLERS = [
 // GET /api/van-sales/admin/quarantine-resolutions,
 // POST /api/van-sales/admin/quarantine-resolutions/:id/decide
 // (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1797 legacy routes.
-const LEGACY_SHA256 = '98579c265b3280692148ff0dc33340824a8bf577cb9df2e652ce3f54821a9729';
+// RE-PIN (van discount approval OTP, 2026-12-30): added 3 dual-served
+// routes on VanDiscountOtpController — GET /api/van-sales/admin/discount-otps,
+// POST /api/van-sales/admin/discount-otps,
+// POST /api/van-sales/admin/discount-otps/:id/revoke
+// (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1800 legacy routes.
+const LEGACY_SHA256 = '5a463352c8e2acf77b0a86829b310d6618a7899b6f5cb0aaf1b3268d25c32be4';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

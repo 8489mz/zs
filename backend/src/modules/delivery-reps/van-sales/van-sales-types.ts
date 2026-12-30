@@ -23,7 +23,8 @@ export type VerifySupervisorPinResult = {
   // no single user) — callers must record supervisor_id NULL plus
   // this mode, never fabricate an id; 'account' carries the
   // approving login's id in supervisorId.
-  approvalMode?: 'pin' | 'account';
+  approvalMode?: 'pin' | 'account' | 'otp';
+  otpId?: number;
 };
 
 export type MoveVanStockParams = {

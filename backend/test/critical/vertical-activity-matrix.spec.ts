@@ -39,6 +39,7 @@ const VERTICAL_CONTROLLERS: Record<string, string> = {
   DeliveryRepsController: 'deliveryReps',
   VanReportsController: 'deliveryReps',
   VanSalesAdminController: 'deliveryReps',
+  VanDiscountOtpController: 'deliveryReps',
   ManufacturingController: 'manufacturing',
   ImportSalesController: 'import',
   SettingsImportController: 'import',

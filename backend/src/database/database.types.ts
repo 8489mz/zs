@@ -1006,6 +1006,27 @@ export interface VanQuarantineResolutionTable {
   created_at: ColumnType<Date, string | undefined, never>;
 }
 
+export interface VanDiscountApprovalOtpTable {
+  id: Generated<number>;
+  tenant_id: ColumnType<string, string | undefined, string | undefined>;
+  account_id?: string | null;
+  scope: string;
+  code_hash: string;
+  code_hint: string;
+  rep_id?: number | null;
+  reason?: string | null;
+  created_by_user_id: number;
+  created_by_name: string;
+  expires_at: ColumnType<Date, string | Date, string | Date>;
+  consumed_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  consumed_sale_id?: number | null;
+  consumed_doc_no?: string | null;
+  consumed_rep_id?: number | null;
+  revoked_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  revoked_by_user_id?: number | null;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface VanRepFinancialSettlementTable {
   client_tx_id?: string | null;
   id: Generated<number>;
@@ -2950,6 +2971,7 @@ export interface Database {
   van_load_requisitions: VanLoadRequisitionTable;
   van_rep_financial_settlements: VanRepFinancialSettlementTable;
   van_quarantine_resolutions: VanQuarantineResolutionTable;
+  van_discount_approval_otps: VanDiscountApprovalOtpTable;
   van_shortage_resolutions: VanShortageResolutionTable;
   settlement_allocations: SettlementAllocationTable;
   updated_by: number | null;

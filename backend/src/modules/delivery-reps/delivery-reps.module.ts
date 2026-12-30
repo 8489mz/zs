@@ -5,6 +5,7 @@ import { DeliveryRepsController } from './delivery-reps.controller';
 import { DriverPortalController } from './driver-portal.controller';
 import { VanSalesController } from './van-sales.controller';
 import { VanSalesAdminController } from './van-sales-admin.controller';
+import { VanDiscountOtpController } from './controllers/van-discount-otp.controller';
 import { DeliveryRepsService } from './delivery-reps.service';
 import { VanSalesService } from './van-sales.service';
 import { VanFleetService } from './services/van-fleet.service';
@@ -22,6 +23,7 @@ import { VanFraudRadarService } from './services/van-fraud-radar.service';
 import { VanPromotionsService } from './services/van-promotions.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
 import { VanOfflineQuarantineAlertService } from './services/van-offline-quarantine-alert.service';
+import { VanDiscountApprovalOtpService } from './services/van-discount-approval-otp.service';
 import { VanTransferReviewService } from './services/van-transfer-review.service';
 import { VanShortageCaseService } from './services/van-rep-financial-ledger/van-shortage-case.service';
 import { VanShortageCorrectionService } from './services/van-rep-financial-ledger/van-shortage-correction.service';
@@ -41,6 +43,7 @@ import { SettingsModule } from '../settings/settings.module';
     DriverPortalController,
     VanSalesController,
     VanSalesAdminController,
+    VanDiscountOtpController,
     VanReportsController,
   ],
   providers: [
@@ -61,6 +64,7 @@ import { SettingsModule } from '../settings/settings.module';
     VanPromotionsService,
     VanFieldExecutionService,
     VanOfflineQuarantineAlertService,
+    VanDiscountApprovalOtpService,
     VanTransferReviewService,
     VanShortageCaseService,
     VanShortageCorrectionService,
@@ -81,6 +85,7 @@ import { SettingsModule } from '../settings/settings.module';
     VanPromotionsService,
     VanFieldExecutionService,
     VanOfflineQuarantineAlertService,
+    VanDiscountApprovalOtpService,
   ],
 })
 export class DeliveryRepsModule {}

@@ -92,7 +92,8 @@ export class VanTripLifecycleService {
     supervisorId?: number;
     supervisorName?: string;
     supervisorRole?: string;
-    approvalMode?: 'pin' | 'account';
+    approvalMode?: 'pin' | 'account' | 'otp';
+    otpId?: number;
   }> {
     return this.pinGates.verifySupervisorPin(tenantId, pinInput, repId, queryable, accountId);
   }

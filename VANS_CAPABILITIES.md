@@ -53,6 +53,15 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="cap-van-discount-approval-otp-2026-12-30"></a>
+### كود موافقة الخصم الاستثنائي لمرة واحدة (Supervisor Discount OTP) (2026-12-30)
+- **السلوك والضوابط:**
+  - يمكّن المشرف (`deliveryRepsAdmin`) من توليد كود موافقة عشوائي مشفّر من **6 أرقام (OTP)** صالح لفترة محدودة (5 إلى 60 دقيقة، افتراضياً 15 دقيقة) ولمندوب محدد أو لأي مندوب بالمنشأة مع سبب اختياري، عبر زر «كود خصم (OTP)» في هيدر مركز إدارة الفان (`VanDiscountOtpDialog`).
+  - يُخزن الكود في جدول `van_discount_approval_otps` (هجرة `2040000000399_van_discount_approval_otps.ts`) بصورة هاش `bcrypt` فقط ولا يُحفظ النص الصريح في قاعدة البيانات أو سجل التدقيق؛ ويُعرض للمشرف مرة واحدة فور التوليد مع زر نسخ وإمكانية إلغاء الكود قبل استخدامه (`POST /api/van-sales/admin/discount-otps/:id/revoke`).
+  - يتحقق `VanTripPinGatesService.verifySupervisorPin` من أكواد الـ OTP النشطة أولاً (مع فرض فصل المهام Maker-Checker لمنع اعتماد المندوب لنفسه)، وتُستهلك موافقة الـ OTP ذرياً داخل معاملة البيع عبر `VanSmartDiscountGate.consumeOtpIfUsed` بحيث لا يعمل الكود إلا على **فاتورة واحدة فقط** (مع ربطه بـ `consumed_sale_id` و`consumed_doc_no` واسم المشرف المُصدِر)، ولا يُحرق الكود عند فشل المعاملة أو إذا بقيت الفاتورة ضمن السقف الطبيعي؛ مع بقاء رمز المدير المشترك (`managerPin`) متوافقاً خلفياً.
+- **مصادر التنفيذ:** `backend/src/database/migrations/2040000000399_van_discount_approval_otps.ts`، `backend/src/modules/delivery-reps/{dto/van-discount-otp.dto.ts,services/van-discount-approval-otp.service.ts,controllers/van-discount-otp.controller.ts,services/van-trip-lifecycle/pin-gates.service.ts,services/van-field-sales/van-smart-discount-gate.helper.ts,services/van-field-sales/execute-field-sale-internal.ts}`، `frontend/src/features/delivery-reps/{api/van-sales/van-sales-admin-ops.ts,components/van-admin/VanDiscountOtpDialog.tsx,pages/van-admin/admin-header.tsx,pages/VanSalesAdminManagementPage.tsx,components/VanSaleCheckoutModal.tsx}`.
+- **الاختبارات والحالة (2026-12-30، فرع `feat/van-discount-approval-otp`):** نجاح `backend/test/critical/van-discount-approval-otp.spec.ts` (توليد وتشفير bcrypt، ربط المندوب، فصل المهام، الاستهلاك الذري لمرة واحدة ومنع السباق، سلامة التراجع rollback، عدم الحرق داخل السقف، الإلغاء وانتهاء الصلاحية، تحقق DTO وبيانات المتحكم)، `migrations-from-scratch.spec.ts` (498 هجرة)، `tenant-transfer.spec.ts`، `api-versioning.spec.ts`، `saas-entitlement-coverage.spec.ts`، `vertical-activity-matrix.spec.ts`، `dto-coverage.spec.ts`، و`frontend/src/features/delivery-reps/pages/van-admin/VanDiscountOtpDialog.spec.tsx` و`VanSaleCheckoutModal.spec.tsx`.
+
 <a id="cap-van-shortage-case-and-transfer-correction-2026-12-29"></a>
 ### ملف تتبع العجز الموحّد، مسار التصحيح كتحويل مُثبت، وحوكمة الإعفاء ورادار المالك (2026-12-29)
 - **السلوك والضوابط:**
