@@ -5,11 +5,11 @@ import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { spawn } from 'child_process';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { verifyReleasePasscode } from './offline-releases-passcode';
 import { assertRegistryRelease, offlineUpdateRepo } from './offline-releases-channel';
+import { spawnDetachedApplyScript } from './offline-releases-process-launcher';
 import {
   UPDATE_STAGE_LABELS_AR,
   UPDATE_STAGE_PERCENT,
@@ -53,11 +53,19 @@ function readInstalledVersion(portableRoot: string): string {
   } catch {
     /* ignore */
   }
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version?: string };
-    if (pkg?.version) return pkg.version;
-  } catch {
-    /* ignore */
+  const pkgCandidates = [
+    path.join(portableRoot, 'resources', 'app.asar.unpacked', 'electron', 'backend', 'package.json'),
+    path.join(process.cwd(), 'package.json'),
+  ];
+  for (const pkgPath of pkgCandidates) {
+    try {
+      if (fs.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
+        if (pkg?.version) return pkg.version;
+      }
+    } catch {
+      /* ignore */
+    }
   }
   return '0.0.0';
 }
@@ -243,29 +251,29 @@ export class OfflineReleasesApply {
     };
     fs.writeFileSync(pendingFile, JSON.stringify(payload, null, 2), 'utf8');
 
-    // Spawn ApplyAndRestart.ps1 as a fully detached process so it survives
-    // after this Node.js process exits
+    // Spawn ApplyAndRestart.ps1 detached so it survives backend exit and Electron shutdown.
     const applyScript = path.join(portableRoot, 'tools', 'launcher', 'scripts', 'ApplyAndRestart.ps1');
     if (fs.existsSync(applyScript)) {
-      const ps = spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          applyScript,
-          '-PortableRoot',
+      try {
+        const launched = spawnDetachedApplyScript(applyScript, portableRoot);
+        appendUpdaterLog(
           portableRoot,
-        ],
-        { detached: true, stdio: 'ignore', windowsHide: true, cwd: portableRoot },
-      );
-      if (!ps.pid) throw new BadRequestException('Could not launch the offline updater');
-      ps.on('error', (error) => console.error('[OfflineUpdate] Updater launch failed:', error));
-      ps.unref();
+          'stopping_services',
+          'INFO',
+          `Detached ApplyAndRestart.ps1 started (pid=${launched.pid}, method=${launched.method}) for v${active.version}`,
+        );
+      } catch (error: unknown) {
+        const errMsg = error instanceof Error ? error.message : String(error);
+        throw recordPreflightFailure(portableRoot, {
+          runId,
+          fromVersion,
+          targetVersion: active.version,
+          stage: 'stopping_services',
+          errorCode: 'UPDATE_UNKNOWN',
+          technicalError: errMsg,
+          messageOverride: errMsg,
+        });
+      }
     }
 
     // Exit after the HTTP response is sent
@@ -479,41 +487,6 @@ export class OfflineReleasesApply {
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
     const spawnLog = path.join(logsDir, 'update-spawn.log');
 
-    // Spawn the detached updater directly. cmd.exe /c start can silently fail
-    // due to quoting of Windows paths and is not a reliable handoff for production.
-    const psCommand = 'powershell.exe';
-    const psArgs = [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-WindowStyle',
-      'Hidden',
-      '-File',
-      applyScript,
-      '-PortableRoot',
-      portableRoot,
-    ];
-
-    fs.writeFileSync(
-      spawnLog,
-      JSON.stringify(
-        {
-          runId,
-          scriptPath: applyScript,
-          pendingFilePath: pendingFile,
-          localPatchPath: resolvedLocalPatchPath,
-          patchUrl: registry.patchUrl,
-          expectedSha256: registry.sha256,
-          cwd: process.cwd(),
-          command: psCommand + ' ' + psArgs.join(' '),
-        },
-        null,
-        2,
-      ),
-      'utf8',
-    );
-
     writeUpdaterStatus(portableRoot, {
       runId,
       fromVersion,
@@ -543,25 +516,48 @@ export class OfflineReleasesApply {
     });
     appendUpdaterLog(portableRoot, 'stopping_services', 'INFO', `Spawning ApplyAndRestart.ps1 for v${cleanVersion}`);
 
-    const ps = spawn(psCommand, psArgs, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-      cwd: portableRoot,
-    });
-    if (!ps.pid) {
+    let launched: { pid: number; command: string; method: string };
+    try {
+      launched = spawnDetachedApplyScript(applyScript, portableRoot);
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
       throw recordPreflightFailure(portableRoot, {
         runId,
         fromVersion,
         targetVersion: cleanVersion,
         stage: 'stopping_services',
         errorCode: 'UPDATE_UNKNOWN',
-        technicalError: 'Could not launch the offline updater process',
-        messageOverride: 'Could not launch the offline updater process',
+        technicalError: errMsg,
+        messageOverride: errMsg,
       });
     }
-    ps.on('error', (error) => console.error('[OfflineUpdate] Updater process launch failed:', error));
-    ps.unref();
+
+    fs.writeFileSync(
+      spawnLog,
+      JSON.stringify(
+        {
+          runId,
+          scriptPath: applyScript,
+          pendingFilePath: pendingFile,
+          localPatchPath: resolvedLocalPatchPath,
+          patchUrl: registry.patchUrl,
+          expectedSha256: registry.sha256,
+          cwd: process.cwd(),
+          detachedPid: launched.pid,
+          launchMethod: launched.method,
+          command: launched.command,
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+    appendUpdaterLog(
+      portableRoot,
+      'stopping_services',
+      'INFO',
+      `Detached ApplyAndRestart.ps1 started (pid=${launched.pid}, method=${launched.method}) for v${cleanVersion}`,
+    );
 
     setTimeout(() => {
       console.log('[OfflineReleasesService] Shutting down before patching any files...');

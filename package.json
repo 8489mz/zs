@@ -1,7 +1,7 @@
 {
   "name": "zs-main",
   "private": true,
-  "version": "1.1.48",
+  "version": "1.1.49",
   "main": "backend/dist/main.js",
   "scripts": {
     "guards": "npm run guards:backend && npm run guards:frontend",
@@ -15,8 +15,13 @@
     "mobile:sync": "node ./scripts/sync-capacitor-android.cjs",
     "mobile:apk": "node ./scripts/build-apk.cjs",
     "mobile:aab": "node ./scripts/build-aab.cjs",
+    "new": "node ./scripts/bump-and-build.cjs",
+    "up": "node ./scripts/publish-ota-update.cjs --no-passcode",
+    "up:paid": "node ./scripts/publish-ota-update.cjs",
+    "up:local": "node ./scripts/build-update-patch.cjs --no-passcode",
     "build:new": "node ./scripts/bump-and-build.cjs",
-    "build:up": "node ./scripts/build-update-patch.cjs",
+    "build:up": "node ./scripts/publish-ota-update.cjs --no-passcode",
+    "build:up:local": "node ./scripts/build-update-patch.cjs --no-passcode",
     "build:up:free": "node ./scripts/build-update-patch.cjs --no-passcode",
     "release:patch": "node ./scripts/publish-ota-update.cjs",
     "release:patch:free": "node ./scripts/publish-ota-update.cjs --no-passcode",

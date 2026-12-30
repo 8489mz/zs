@@ -135,6 +135,50 @@ function computeFileSha256(filePath) {
   return normalizeSha256(hash.digest('hex'));
 }
 
+function toPosixRelative(rootPath, entryPath) {
+  const rel = path.relative(rootPath, entryPath).replace(/\\/g, '/');
+  return rel === '.' ? '' : rel;
+}
+
+/**
+ * Exclude build/debug-only files that Node.js never reads at runtime inside
+ * offline Electron OTA patches (saves ~3.3 MB compressed + ~4,000 ZIP entries).
+ */
+function shouldIncludeBackendPatchFile(backendDistRoot, srcPath) {
+  const rel = toPosixRelative(backendDistRoot, srcPath);
+  if (!rel) return true;
+  const lower = rel.toLowerCase();
+  if (lower.endsWith('.map') || lower.endsWith('.d.ts') || lower.endsWith('.d.ts.map')) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Exclude Cloud-SaaS-only marketing media, test fixtures, and Android APKs
+ * from offline Electron desktop OTA patches (drops patch ZIP from ~50 MB to ~14 MB
+ * while keeping full-snapshot atomic reliability and zero ERP runtime impact).
+ */
+function shouldIncludeFrontendPatchFile(frontendDistRoot, srcPath) {
+  const rel = toPosixRelative(frontendDistRoot, srcPath);
+  if (!rel) return true;
+  const lower = rel.toLowerCase();
+  if (
+    lower === 'assets/aistudio' ||
+    lower.startsWith('assets/aistudio/') ||
+    lower === 'downloads' ||
+    lower.startsWith('downloads/') ||
+    lower === 'test-samples' ||
+    lower.startsWith('test-samples/') ||
+    lower === 'test-knockout.html' ||
+    lower.endsWith('.apk') ||
+    lower.endsWith('.map')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function getAllFiles(dirPath, arrayOfFiles = []) {
   const files = fs.readdirSync(dirPath).sort();
   for (const file of files) {
@@ -241,17 +285,25 @@ async function main() {
     fs.mkdirSync(path.join(stagingDir, 'backend/dist'), { recursive: true });
     fs.mkdirSync(path.join(stagingDir, 'frontend/dist'), { recursive: true });
 
-    // Copy backend/dist
-    console.log('[build-update-patch] Copying backend/dist...');
-    fs.cpSync(path.join(rootDir, 'backend/dist'), path.join(stagingDir, 'backend/dist'), { recursive: true });
+    // Copy backend/dist (runtime JS/assets only — skip .map and .d.ts declarations)
+    const backendDistSrc = path.join(rootDir, 'backend/dist');
+    console.log('[build-update-patch] Copying backend/dist (slim runtime filter)...');
+    fs.cpSync(backendDistSrc, path.join(stagingDir, 'backend/dist'), {
+      recursive: true,
+      filter: (srcPath) => shouldIncludeBackendPatchFile(backendDistSrc, srcPath),
+    });
 
     // Copy backend/package.json
     console.log('[build-update-patch] Copying backend/package.json...');
     fs.copyFileSync(path.join(rootDir, 'backend/package.json'), path.join(stagingDir, 'backend/package.json'));
 
-    // Copy frontend/dist
-    console.log('[build-update-patch] Copying frontend/dist...');
-    fs.cpSync(path.join(rootDir, 'frontend/dist'), path.join(stagingDir, 'frontend/dist'), { recursive: true });
+    // Copy frontend/dist (exclude SaaS-only AI Studio media, Android APKs, test fixtures, source maps)
+    const frontendDistSrc = path.join(rootDir, 'frontend/dist');
+    console.log('[build-update-patch] Copying frontend/dist (slim desktop filter)...');
+    fs.cpSync(frontendDistSrc, path.join(stagingDir, 'frontend/dist'), {
+      recursive: true,
+      filter: (srcPath) => shouldIncludeFrontendPatchFile(frontendDistSrc, srcPath),
+    });
 
     // Copy frontend/electron/loading.html to both dist and electron folders in patch staging
     const loadingHtml = path.join(rootDir, 'frontend/electron/loading.html');
@@ -460,4 +512,6 @@ module.exports = {
   normalizeSha256,
   computeFileSha256,
   verifyGeneratedZip,
+  shouldIncludeBackendPatchFile,
+  shouldIncludeFrontendPatchFile,
 };
