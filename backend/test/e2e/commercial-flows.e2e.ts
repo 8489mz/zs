@@ -119,6 +119,7 @@ async function main() {
       locationId: Number(location.id),
       supplierId: Number(supplier.id),
       paymentType: 'cash',
+      supplierInvoiceNo: `E2E-FLOWS-${suffix}`,
       discount: 0,
       taxRate: 0,
       pricesIncludeTax: false,

@@ -691,8 +691,13 @@ async function main(): Promise<void> {
       serviceSource.includes('await this.assertCashDrawerApproval(movementType, secret, auth);'),
       'the gate calls the approval check with the provided secret',
     );
+    const cashInGateSource = readFileSync(
+      resolve(here, '../../src/modules/cash-drawer/helpers/cash-drawer-cash-in-approval.helper.ts'),
+      'utf8',
+    );
     assert.ok(
-      serviceSource.includes('DRAWER_CASH_IN_MANAGER_APPROVAL_REQUIRED'),
+      serviceSource.includes('assertCashInNamedManagerApproval(this.db, auth, payload.managerPin)') &&
+        cashInGateSource.includes('DRAWER_CASH_IN_MANAGER_APPROVAL_REQUIRED'),
       'raw cash_in requires named-manager approval',
     );
     assert.ok(!helperSource.includes("if (!type) return 'cash_in'"), 'an omitted type never defaults to cash_in');

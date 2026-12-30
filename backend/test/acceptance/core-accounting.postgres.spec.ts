@@ -271,7 +271,7 @@ async function main() {
       {
         supplierId: f.supplierId,
         paymentType: 'credit',
-        supplierInvoiceNo: `ACC-${randomUUID()}`,
+        supplierInvoiceNo: `ACC-${key}`,
         confirmedDuplicateWarning: true,
         branchId: f.branchId,
         locationId: f.locationId,

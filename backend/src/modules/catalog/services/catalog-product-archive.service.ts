@@ -21,7 +21,7 @@ import { recordStockMovement, recordStockMovementRow } from '../../../common/uti
 import { assertFashionRemovedStockSafe } from '../engines/fashion-stock-safety.engine';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductRow, ProductWriteExecutor, ProductOfferColumnCapabilities } from './catalog-product-types';
-import { zeroProductBatchesAndSerials } from './catalog-archive-zero.helper';
+import { assertBulkArchiveZeroingGate, zeroProductBatchesAndSerials } from './catalog-archive-zero.helper';
 
 export interface CatalogProductArchiveDeps {
   db: Kysely<Database>;
@@ -577,57 +577,16 @@ export class CatalogProductArchiveService {
       .where(this.tenantPredicate(actor))
       .execute();
 
-    // Bulk zeroing passes the anti-theft gate on the SUM across the
-    // whole call before anything is archived, so many small products
-    // cannot slice under the threshold; each toggle below re-checks
-    // its own product with the same credential.
+    // Bulk zeroing pre-gate on the whole-call sum (helper).
     if (zeroStock) {
-      // Measure each product at max(global, positive location sum) —
-      // the same quantity the single-archive gate uses — so a location
-      // balance above the global one cannot slice under the threshold.
-      const locationRows = await this.db
-        .selectFrom('product_location_stock')
-        .select(['product_id', 'qty'])
-        .where(sql<boolean>`product_id = ANY(${ids}::bigint[])`)
-        .where('tenant_id', '=', this.tenantId(actor))
-        .execute();
-      const positiveLocationQtyByProduct = new Map<number, number>();
-      for (const locRow of locationRows) {
-        const productId = Number(locRow.product_id);
-        positiveLocationQtyByProduct.set(
-          productId,
-          (positiveLocationQtyByProduct.get(productId) || 0) + Math.max(0, Number(locRow.qty || 0)),
-        );
-      }
-      let lossValue = 0;
-      let valueKnown = true;
-      let hasLoss = false;
-      for (const row of existingRows) {
-        if (!row.is_active) continue;
-        const qty = Math.max(
-          Math.max(0, Number(row.stock_qty || 0)),
-          positiveLocationQtyByProduct.get(Number(row.id)) || 0,
-        );
-        if (qty <= 0) continue;
-        hasLoss = true;
-        const value = writeOffUnitValue(row.cost_price, row.retail_price);
-        if (!value.valueKnown) valueKnown = false;
-        lossValue += qty * value.unitValue;
-      }
-      await this.db.transaction().execute((trx) =>
-        assertWriteOffApproval(trx, {
-          tenantId: this.tenantId(actor),
-          auth: actor,
-          lossValue,
-          hasLoss,
-          valueKnown,
-          managerPin: payload.managerPin,
-          requiredMsg: 'تصفير أرصدة الأصناف عند الأرشفة الجماعية يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
-          requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
-          passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير الأرشفة يتطلب كلمة مرور حساب مدير محدد',
-          passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
-        }),
-      );
+      await assertBulkArchiveZeroingGate({
+        db: this.db,
+        tenantId: this.tenantId(actor),
+        actor,
+        ids,
+        existingRows,
+        managerPin: payload.managerPin,
+      });
     }
     const nameById = new Map<number, string>(
       existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]),

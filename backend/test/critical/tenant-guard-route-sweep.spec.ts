@@ -490,6 +490,7 @@ async function main(): Promise<void> {
         locationId: seed.locationId,
         supplierId: seed.supplierId,
         paymentType: 'credit',
+        supplierInvoiceNo: 'SWEEP-INV-1',
         discount: 0,
         taxRate: 0,
         pricesIncludeTax: false,
