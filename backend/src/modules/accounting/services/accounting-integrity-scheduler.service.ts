@@ -6,6 +6,7 @@ import { isDesktopRuntimeMode } from '../../../config/app-mode';
 import { escapeHtml } from '../../../common/utils/escape-html';
 import { TelegramAlertsService } from '../../../core/alerts/telegram-alerts.service';
 import { AccountingIntegrityService } from './accounting-integrity.service';
+import { roundMoney } from '../../../common/utils/money-minor-units.engine';
 
 export interface TenantIntegrityFinding {
   tenantId: string;
@@ -303,7 +304,7 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
       const stock = Number(sample.stock_value);
       const gl = Number(sample.gl_value);
       if (Number.isFinite(stock) && Number.isFinite(gl)) {
-        const diff = Math.round((stock - gl) * 100) / 100;
+        const diff = roundMoney(stock - gl, 2);
         return `مخزون ${stock}، دفتري ${gl}، فرق ${diff}`;
       }
     }
