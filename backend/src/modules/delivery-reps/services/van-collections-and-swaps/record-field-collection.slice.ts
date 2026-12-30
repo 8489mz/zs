@@ -617,6 +617,7 @@ export class RecordFieldCollectionSlice {
       customerId: number;
       amount: number;
       paymentMethod?: string;
+      transferReference?: string;
       notes?: string;
       clientTxId?: string;
       supervisorDuplicateOverride?: boolean;
@@ -635,23 +636,67 @@ export class RecordFieldCollectionSlice {
       .orderBy('vt.id', 'desc')
       .executeTakeFirst();
     if (!openTrip) return null;
-    const channel = resolveFieldCollectionChannel(payload.paymentMethod as never);
-    const manualTwin = await this.anyDb
-      .selectFrom('customer_payments')
-      .select(['id', 'note'])
-      .where('tenant_id', '=', tenantId)
-      .where('customer_id', '=', payload.customerId)
-      .where('amount', '=', payload.amount)
-      .where('payment_channel', '=', channel)
-      .where('created_at', '>=', offlineCreatedAt)
-      .where((eb: any) => eb.or([eb('client_tx_id', 'is', null), eb('client_tx_id', '!=', payload.clientTxId)]))
-      .executeTakeFirst();
-    if (manualTwin && !payload.supervisorDuplicateOverride) {
-      throw new AppError(
-        `يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين (${manualTwin.note || manualTwin.id}) — راجع الإدارة قبل إعادة المحاولة حتى لا يتكرر التحصيل`,
-        'OFFLINE_COLLECTION_POSSIBLE_DUPLICATE',
-        409,
+    if (!payload.supervisorDuplicateOverride) {
+      const channel = resolveFieldCollectionChannel(payload.paymentMethod as never);
+      const windowStart = new Date(offlineCreatedAt.getTime() - 15 * 60 * 1000);
+      const windowEnd = new Date(offlineCreatedAt.getTime() + 72 * 60 * 60 * 1000);
+      const rows = await this.anyDb
+        .selectFrom('customer_payments')
+        .select(['id', 'note', 'created_at', 'transfer_reference'])
+        .where('tenant_id', '=', tenantId)
+        .where('customer_id', '=', payload.customerId)
+        .where('amount', '=', payload.amount)
+        .where('payment_channel', '=', channel)
+        .where('created_at', '>=', windowStart)
+        .where('created_at', '<=', windowEnd)
+        .where((eb: any) => eb.or([eb('rep_id', '=', repId), eb('rep_id', 'is', null)]))
+        .where((eb: any) => eb.or([eb('client_tx_id', 'is', null), eb('client_tx_id', '!=', payload.clientTxId)]))
+        .where((eb: any) =>
+          eb.or([eb('transfer_review_status', 'is', null), eb('transfer_review_status', '!=', 'rejected')]),
+        )
+        .execute();
+      const consumedRows = await this.anyDb
+        .selectFrom('van_quarantine_resolutions')
+        .select(['matched_payment_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('matched_payment_id', 'is not', null)
+        .execute()
+        .catch(() => []);
+      const consumedIds = new Set<number>((consumedRows || []).map((r: any) => Number(r.matched_payment_id)));
+      const sorted = [...(rows || [])].sort(
+        (a: any, b: any) =>
+          Math.abs(new Date(a.created_at).getTime() - offlineCreatedAt.getTime()) -
+          Math.abs(new Date(b.created_at).getTime() - offlineCreatedAt.getTime()),
       );
+      let manualTwin: any = null;
+      for (const row of sorted) {
+        if (consumedIds.has(Number(row.id))) continue;
+        if (
+          payload.transferReference &&
+          row.transfer_reference &&
+          String(row.transfer_reference) !== String(payload.transferReference)
+        ) {
+          continue;
+        }
+        const reversal = await this.anyDb
+          .selectFrom('journal_entries')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('source_type', '=', 'van_field_collection_reversal')
+          .where('source_id', '=', row.id)
+          .executeTakeFirst()
+          .catch(() => null);
+        if (reversal) continue;
+        manualTwin = row;
+        break;
+      }
+      if (manualTwin) {
+        throw new AppError(
+          `يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين (${manualTwin.note || manualTwin.id}) — راجع الإدارة قبل إعادة المحاولة حتى لا يتكرر التحصيل`,
+          'OFFLINE_COLLECTION_POSSIBLE_DUPLICATE',
+          409,
+        );
+      }
     }
     // No '#' before the trip numbers: receipt readers extract
     // the first #TOKEN from the note as the COL receipt number.

@@ -447,12 +447,45 @@ async function main(): Promise<void> {
       await seedTrip(db, 11, 4, { status: 'settled', settlement_status: 'settled' });
       await seedTrip(db, 12, 4);
       const anyDb = db as any;
-      await anyDb.insertInto('products').values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, name: 'SKU 1', stock_qty: 50, cost_price: 40, retail_price: 100, wholesale_price: 100, min_selling_price: 0, is_active: true, item_type: 'product', default_location_id: 10 }).execute();
-      await anyDb.insertInto('product_location_stock').values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: 1, branch_id: 1, location_id: 10, qty: 50 }).execute();
-      await anyDb.insertInto('customers').values({ id: 7, tenant_id: TENANT, account_id: ACCOUNT, name: 'Shop 7', balance: 0, credit_limit: 50000, customer_type: 'retail', is_active: true }).execute();
+      await anyDb
+        .insertInto('products')
+        .values({
+          id: 1,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'SKU 1',
+          stock_qty: 50,
+          cost_price: 40,
+          retail_price: 100,
+          wholesale_price: 100,
+          min_selling_price: 0,
+          is_active: true,
+          item_type: 'product',
+          default_location_id: 10,
+        })
+        .execute();
+      await anyDb
+        .insertInto('product_location_stock')
+        .values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: 1, branch_id: 1, location_id: 10, qty: 50 })
+        .execute();
+      await anyDb
+        .insertInto('customers')
+        .values({
+          id: 7,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Shop 7',
+          balance: 0,
+          credit_limit: 50000,
+          customer_type: 'retail',
+          is_active: true,
+        })
+        .execute();
       const service = buildVanService(db);
       const res: any = await service.executeFieldSaleInternal(4, TENANT, ACCOUNT, {
-        tripId: 11, customerId: 7, paymentMethod: 'credit',
+        tripId: 11,
+        customerId: 7,
+        paymentMethod: 'credit',
         items: [{ productId: 1, qty: 1, unitPrice: 100 }],
         clientTxId: 'quarantined-sale-1',
         offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString(),
@@ -461,7 +494,9 @@ async function main(): Promise<void> {
       const sales = await anyDb.selectFrom('sales').selectAll().execute();
       assert.equal(sales.length, 1, 'one sale row');
       assert.equal(Number(sales[0].van_trip_id), 12, 'posted on open trip, not closed one');
-    } finally { await db.destroy(); }
+    } finally {
+      await db.destroy();
+    }
     console.log('  (a3) quarantined offline sale retargets to open trip passed');
   }
 

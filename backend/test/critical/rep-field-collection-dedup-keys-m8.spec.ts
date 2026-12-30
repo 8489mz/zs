@@ -882,6 +882,29 @@ async function main(): Promise<void> {
       const again = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
       assert.equal(again.receiptNo, 'COL-261229-0021', 'repeat returns same receipt (idempotent)');
       assert.equal((await customerPayments(db, 40)).length, 1, 'repeat writes no payment');
+      // 1-to-1 lock: a DIFFERENT offline copy cannot close against the SAME already-matched payment.
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+          ...payload,
+          clientTxId: 'van_col_quarantined_dup_second_copy',
+          offlineDocNo: 'COL-261229-OFF-0022',
+        }),
+        /لا يوجد تحصيل مسجل/,
+        '1-to-1 lock: one recorded payment cannot close two distinct offline copies',
+      );
+      // Post-close idempotency: retrying recordFieldCollection for an already-closed clientTxId returns ok without 409 or double money.
+      clearCollectionCaches();
+      const postCloseRetry = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 90,
+        customerId: 40,
+        amount: 650,
+        paymentMethod: 'cash',
+        clientTxId: 'van_col_quarantined_dup',
+        offlineCreatedAt: offlineAt,
+      } as never);
+      assert.equal(postCloseRetry.ok, true, 'post-close retry succeeds idempotently');
+      assert.equal(postCloseRetry.receiptNo, 'COL-261229-0021', 'post-close retry returns the linked receipt');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'post-close retry writes no new payment');
       await assert.rejects(
         (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
           ...payload,

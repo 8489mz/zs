@@ -185,6 +185,36 @@ export class FieldCollectionService {
             newBalance: currentBalance,
           };
         }
+
+        // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: if this offline
+        // clientTxId was already closed as a duplicate on the server,
+        // a later retry (e.g. phone lost the 200 OK) returns its
+        // linked receipt idempotently with no new money or 409 loop.
+        const closedDup = await this.anyDb
+          .selectFrom('van_quarantine_resolutions')
+          .select(['matched_receipt_no', 'amount', 'customer_id', 'resolution'])
+          .where('tenant_id', '=', tenantId)
+          .where('client_tx_id', '=', payload.clientTxId)
+          .where('resolution', '=', 'closed_duplicate')
+          .executeTakeFirst()
+          .catch(() => null);
+        if (closedDup) {
+          const cust = await this.anyDb
+            .selectFrom('customers')
+            .select(['name', 'balance'])
+            .where('id', '=', closedDup.customer_id ?? payload.customerId)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst();
+          const currentBalance = Number(cust?.balance || 0);
+          return {
+            ok: true,
+            receiptNo: String(closedDup.matched_receipt_no || 'COL-SYNCED'),
+            amount: Number(closedDup.amount || amount),
+            customerName: cust?.name || 'العميل',
+            previousBalance: currentBalance,
+            newBalance: currentBalance,
+          };
+        }
       }
 
       // 4. Database Rapid-Fire Duplicate Check (within last 4 seconds for
@@ -457,8 +487,16 @@ export class FieldCollectionService {
         )
         .forUpdate()
         .execute();
+      const consumedRows = await trx
+        .selectFrom('van_quarantine_resolutions')
+        .select(['matched_payment_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('matched_payment_id', 'is not', null)
+        .execute();
+      const consumedPaymentIds = new Set<number>((consumedRows || []).map((r: any) => Number(r.matched_payment_id)));
       const candidates: Array<{ paymentId: number; receiptNo: string; minutesFromOffline: number; row: any }> = [];
       for (const row of rows || []) {
+        if (consumedPaymentIds.has(Number(row.id))) continue;
         if (
           payload.transferReference &&
           row.transfer_reference &&
@@ -472,8 +510,7 @@ export class FieldCollectionService {
           .where('tenant_id', '=', tenantId)
           .where('source_type', '=', 'van_field_collection_reversal')
           .where('source_id', '=', row.id)
-          .executeTakeFirst()
-          .catch(() => null);
+          .executeTakeFirst();
         if (reversal) continue;
         candidates.push({
           paymentId: Number(row.id),
@@ -533,28 +570,38 @@ export class FieldCollectionService {
     },
   ): Promise<void> {
     const db = outcome.trx ?? this.anyDb;
-    await db
-      .insertInto('van_quarantine_resolutions')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        client_tx_id: payload.clientTxId,
-        offline_doc_no: payload.offlineDocNo || null,
-        rep_id: repId,
-        customer_id: payload.customerId,
-        amount: payload.amount,
-        payment_channel: outcome.channel,
-        resolution: outcome.resolution,
-        matched_payment_id: outcome.matchedPaymentId,
-        matched_receipt_no: outcome.matchedReceiptNo,
-        reason: outcome.reason,
-        authorized_by_id: outcome.authorized.authorizedById ?? null,
-        authorized_by_name: outcome.authorized.authorizedByName,
-        status: 'pending_admin_review',
-      })
-      .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
-      .execute()
-      .catch(() => undefined);
+    try {
+      await db
+        .insertInto('van_quarantine_resolutions')
+        .values({
+          tenant_id: tenantId,
+          account_id: accountId,
+          client_tx_id: payload.clientTxId,
+          offline_doc_no: payload.offlineDocNo || null,
+          rep_id: repId,
+          customer_id: payload.customerId,
+          amount: payload.amount,
+          payment_channel: outcome.channel,
+          resolution: outcome.resolution,
+          matched_payment_id: outcome.matchedPaymentId,
+          matched_receipt_no: outcome.matchedReceiptNo,
+          reason: outcome.reason,
+          authorized_by_id: outcome.authorized.authorizedById ?? null,
+          authorized_by_name: outcome.authorized.authorizedByName,
+          status: 'pending_admin_review',
+        })
+        .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
+        .execute();
+    } catch (err: any) {
+      if (err?.code === '23505') {
+        throw new AppError(
+          'السند المسجل استُخدم بالفعل لإغلاق عملية محجورة أخرى — لا يمكن إغلاق عمليتين بنفس السند',
+          'QUARANTINE_DUPLICATE_ALREADY_MATCHED',
+          409,
+        );
+      }
+      throw err;
+    }
     const audit = this.getAudit?.();
     if (audit && typeof audit.logWithExecutor === 'function') {
       await audit.logWithExecutor(
@@ -649,22 +696,32 @@ export class FieldCollectionService {
         .execute();
       let shortageItemId: number | null = null;
       if (decision === 'reject' && row.resolution === 'closed_duplicate' && row.rep_id) {
-        const inserted = await trx
-          .insertInto('van_rep_financial_settlements')
-          .values({
-            tenant_id: tenantId,
-            account_id: accountId,
-            rep_id: Number(row.rep_id),
-            entry_type: 'cash_shortage',
-            amount: Number(row.amount),
-            status: 'pending',
-            notes: `رفض إقرار إغلاق تحصيل محجور ${row.offline_doc_no || row.client_tx_id} — المبلغ مطالبة عجز على المندوب. ${String(reason || '').trim()}`,
-            client_tx_id: `quarantine-reject:${row.client_tx_id}`,
-          })
-          .returning(['id'])
-          .executeTakeFirst()
-          .catch(() => null);
-        shortageItemId = inserted?.id ? Number(inserted.id) : null;
+        const rejectTxKey = `quarantine-reject:${row.client_tx_id}`;
+        const existingShortage = await trx
+          .selectFrom('van_rep_financial_settlements')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('client_tx_id', '=', rejectTxKey)
+          .executeTakeFirst();
+        if (existingShortage?.id) {
+          shortageItemId = Number(existingShortage.id);
+        } else {
+          const inserted = await trx
+            .insertInto('van_rep_financial_settlements')
+            .values({
+              tenant_id: tenantId,
+              account_id: accountId,
+              rep_id: Number(row.rep_id),
+              entry_type: 'cash_shortage',
+              amount: Number(row.amount),
+              status: 'pending',
+              notes: `رفض إقرار إغلاق تحصيل محجور ${row.offline_doc_no || row.client_tx_id} — المبلغ مطالبة عجز على المندوب. ${String(reason || '').trim()}`,
+              client_tx_id: rejectTxKey,
+            })
+            .returning(['id'])
+            .executeTakeFirst();
+          shortageItemId = inserted?.id ? Number(inserted.id) : null;
+        }
       }
       const audit = this.getAudit?.();
       if (audit && typeof audit.logWithExecutor === 'function') {

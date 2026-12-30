@@ -47,7 +47,6 @@ export function VanFailedOutboxBanner({
   onResolveDuplicate,
 }: VanFailedOutboxBannerProps) {
   const [resolveTxId, setResolveTxId] = useState<string | null>(null);
-  const [supervisorPassword, setSupervisorPassword] = useState('');
   const [resolveReason, setResolveReason] = useState('');
   const [resolveMode, setResolveMode] = useState<'close_duplicate' | 'post_second'>('close_duplicate');
   if (!items || items.length === 0) return null;
@@ -191,7 +190,11 @@ export function VanFailedOutboxBanner({
                   <button
                     type="button"
                     disabled={!isOnline || isItemRetrying}
-                    onClick={() => { setResolveMode('close_duplicate'); setResolveTxId(resolveTxId === item.clientTxId ? null : item.clientTxId); }}
+                    onClick={() => {
+                      const closing = resolveTxId === item.clientTxId && resolveMode === 'close_duplicate';
+                      setResolveMode('close_duplicate');
+                      setResolveTxId(closing ? null : item.clientTxId);
+                    }}
                     style={{
                       backgroundColor: '#ffffff',
                       color: '#991b1b',
@@ -215,7 +218,11 @@ export function VanFailedOutboxBanner({
                   <button
                     type="button"
                     disabled={!isOnline || isItemRetrying}
-                    onClick={() => { setResolveMode('post_second'); setResolveTxId(item.clientTxId); }}
+                    onClick={() => {
+                      const closing = resolveTxId === item.clientTxId && resolveMode === 'post_second';
+                      setResolveMode('post_second');
+                      setResolveTxId(closing ? null : item.clientTxId);
+                    }}
                     style={{
                       backgroundColor: '#ffffff',
                       color: '#170e5e',
@@ -278,24 +285,28 @@ export function VanFailedOutboxBanner({
                   <button
                     type="button"
                     disabled={!isOnline || isItemRetrying}
-                    onClick={() => {
-                      void onResolveDuplicate(item, supervisorPassword, resolveReason.trim(), resolveMode);
-                      setSupervisorPassword('');
+                    onClick={async () => {
+                      await onResolveDuplicate(item, '', resolveReason.trim(), resolveMode);
                       setResolveReason('');
                       setResolveTxId(null);
                     }}
                     style={{
-                      backgroundColor: '#991b1b',
+                      backgroundColor: resolveMode === 'close_duplicate' ? '#991b1b' : '#170e5e',
                       color: '#ffffff',
                       border: 'none',
                       borderRadius: '7px',
                       padding: '8px 12px',
                       fontSize: '12px',
                       fontWeight: 700,
-                      cursor: 'pointer',
+                      cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                      opacity: !isOnline || isItemRetrying ? 0.6 : 1,
                     }}
                   >
-                    {resolveMode === 'close_duplicate' ? 'دي نفس الدفعة المسجلة (تخطّي للمراجعة)' : 'لا، دي دفعة تانية حقيقية'}
+                    {isItemRetrying
+                      ? 'جاري التنفيذ...'
+                      : resolveMode === 'close_duplicate'
+                        ? 'تأكيد: دي نفس الدفعة المسجلة (تخطّي للمراجعة)'
+                        : 'تأكيد: دي دفعة تانية حقيقية (ترحيلها الآن)'}
                   </button>
                 </div>
               )}

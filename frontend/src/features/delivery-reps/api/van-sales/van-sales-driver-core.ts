@@ -202,16 +202,17 @@ export const vanDriverCoreApi = {
     });
   },
 
-  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
-  // close of a proven-duplicate quarantined offline collection.
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: rep declaration to close
+  // a proven-duplicate quarantined offline collection or post as a second
+  // payment (no supervisor PIN; reviewed by admin post-close).
   resolveQuarantinedDuplicateCollection: async (payload: {
     clientTxId: string;
     customerId: number;
     amount: number;
     paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
     offlineCreatedAt: string;
-    supervisorPassword: string;
-    reason: string;
+    supervisorPassword?: string;
+    reason?: string;
     offlineDocNo?: string;
     tripId?: number;
     transferReference?: string;

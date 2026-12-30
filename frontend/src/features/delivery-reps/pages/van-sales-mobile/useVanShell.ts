@@ -118,7 +118,7 @@ export function useVanShell() {
   // re-proves the recorded twin, then the local copy is marked
   // synced under the recorded receipt so settlement unblocks.
   const handleResolveQuarantinedDuplicate = useCallback(
-    async (item: OfflineOutboxItem, supervisorPassword: string, reason: string, mode: 'close_duplicate' | 'post_second' = 'close_duplicate') => {
+    async (item: OfflineOutboxItem, _supervisorPassword: string, reason: string, mode: 'close_duplicate' | 'post_second' = 'close_duplicate') => {
       const payload = (item.payload || {}) as Record<string, unknown>;
       setRetryingTxId(item.clientTxId);
       try {
@@ -128,7 +128,6 @@ export function useVanShell() {
           amount: Number(payload.amount),
           paymentMethod: (payload.paymentMethod as never) || 'cash',
           offlineCreatedAt: String(payload.offlineCreatedAt || item.createdAt),
-          supervisorPassword,
           reason,
           offlineDocNo: item.docNo,
           tripId: Number(payload.tripId) || undefined,
@@ -138,6 +137,8 @@ export function useVanShell() {
         await vanOfflineDb.markSynced(item.clientTxId, res.receiptNo);
         await refreshOutboxState();
         queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
+        queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
+        queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
         toast.success(res.postedSecond ? `اترحّلت كدفعة ثانية بسند ${res.receiptNo}` : `اتقفلت العملية المحجورة — التحصيل مسجل بالفعل بسند ${res.receiptNo}`);
       } catch (err: unknown) {
         toast.error(err instanceof Error ? err.message : 'تعذر إغلاق العملية المحجورة');
