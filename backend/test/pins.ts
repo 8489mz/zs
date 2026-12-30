@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 496;
+export const MIGRATION_COUNT = 497;
 export const MIGRATION_TAIL = '2040000000397_purchase_amended_from_link';

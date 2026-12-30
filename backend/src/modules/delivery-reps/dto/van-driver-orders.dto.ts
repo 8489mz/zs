@@ -515,6 +515,16 @@ export class ResolveQuarantinedDuplicateDto {
   matchedPaymentId?: number;
 }
 
+export class DecideQuarantineResolutionDto {
+  @IsIn(['confirm', 'reject'])
+  decision!: 'confirm' | 'reject';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
 export class ExecuteDamagedSwapDto {
   // P1-02: the customer and the original sale are REQUIRED — the
   // swap is proven against that invoice before any sound stock is

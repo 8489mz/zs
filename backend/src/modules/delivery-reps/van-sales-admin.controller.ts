@@ -49,7 +49,7 @@ import { VanSalesAdminTargetsSlice } from './van-sales-admin/van-sales-admin-tar
 import { VanSalesAdminOpsSlice } from './van-sales-admin/van-sales-admin-ops';
 import { VanSalesAdminPromotionsLedgerSlice } from './van-sales-admin/van-sales-admin-promotions-ledger';
 import { ConsolidatePreSalesOrdersDto, ConvertPreSalesOrderDto } from './dto/van-pre-sales.dto';
-import { ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
+import { DecideQuarantineResolutionDto, ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
 import {
   AddRepBonusOrCommissionDto,
   CorrectShortageAsTransferDto,
@@ -738,7 +738,7 @@ export class VanSalesAdminController {
   async decideQuarantineResolution(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { decision: 'confirm' | 'reject'; reason?: string },
+    @Body() body: DecideQuarantineResolutionDto,
   ) {
     const auth = req.authContext!;
     const { tenantId, accountId } = requireTenantScope(auth);
