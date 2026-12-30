@@ -404,6 +404,7 @@ async function seedBill(
       doc_no: `P${purchaseId}`,
       supplier_id: 9,
       payment_type: 'credit',
+      supplier_invoice_no: `PO-INV-${purchaseId}`,
       subtotal: total,
       discount: 0,
       tax_amount: 0,

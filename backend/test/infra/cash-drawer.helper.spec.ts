@@ -72,7 +72,16 @@ import {
   assert.equal(normalizeCashDrawerMovementType('cash_out'), 'cash_out');
   assert.equal(normalizeCashDrawerMovementType('safe_drop'), 'safe_drop');
   assert.equal(normalizeCashDrawerMovementType('safe_replenishment'), 'safe_replenishment');
-  assert.equal(normalizeCashDrawerMovementType(''), 'cash_in');
+  // Explicit type is mandatory: an omitted/empty type must never
+  // silently become the revenue-posting cash_in.
+  assert.throws(
+    () => normalizeCashDrawerMovementType(''),
+    (error: any) => error?.code === 'DRAWER_MOVEMENT_TYPE_REQUIRED',
+  );
+  assert.throws(
+    () => normalizeCashDrawerMovementType(undefined),
+    (error: any) => error?.code === 'DRAWER_MOVEMENT_TYPE_REQUIRED',
+  );
   assert.throws(
     () => normalizeCashDrawerMovementType('other'),
     (error: any) => error?.code === 'DRAWER_MOVEMENT_TYPE_UNKNOWN',

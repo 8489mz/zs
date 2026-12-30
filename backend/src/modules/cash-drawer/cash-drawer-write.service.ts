@@ -6,6 +6,7 @@ import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.he
 import { applyShiftReviewCorrectionIfChanged, assertDrawerCounterpartFingerprint } from './helpers/cash-drawer-prompt5.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
+import { authorizeManagerSecret } from '../../common/utils/manager-approval';
 import { approveCashierShiftReview, closeCashierShift, insertCashierShift, reopenCashierShiftFromReview, setCashierShiftDocNo, setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
@@ -425,6 +426,44 @@ export class CashDrawerWriteService {
         await this.assertCashDrawerApproval(movementType, secret, auth);
       }
     }
+    // INV-DRAWER-CASH-IN-NAMED-MANAGER-APPROVAL (2026-12-30): cash_in
+    // posts Dr drawer cash / Cr revenue 7100, so an unapproved entry
+    // manufactures profit and inflates expected cash (defeating the
+    // no-negative-outflow guard). It requires a NAMED manager's login
+    // password — the shared manager PIN identifies nobody and the
+    // cashier's own password (assertCashDrawerApproval) is not an
+    // approval. admin/super_admin/manager actors are the approval.
+    // safe_replenishment stays secret-free by owner decision.
+    let cashInApprovedByName: string | null = null;
+    if (movementType === 'cash_in') {
+      const role = String(auth.role || '').trim();
+      if (role === 'admin' || role === 'super_admin' || role === 'manager') {
+        cashInApprovedByName = String(auth.username || '') || null;
+      } else {
+        const secret = String(payload.managerPin || '').trim();
+        if (!secret) {
+          throw new AppError(
+            'تسجيل داخل نقدي للدرج (يُرحَّل إيراداً) يتطلب اعتماداً بكلمة مرور مدير محدد؛ أو استخدم «تغذية الدرج من الخزنة» لنقل نقدية الخزنة بدون إيراد',
+            'DRAWER_CASH_IN_MANAGER_APPROVAL_REQUIRED',
+            403,
+          );
+        }
+        let approval: Awaited<ReturnType<typeof authorizeManagerSecret>> | null = null;
+        try {
+          approval = await authorizeManagerSecret(this.db, auth, secret);
+        } catch {
+          approval = null;
+        }
+        if (!approval || approval.mode !== 'account' || !approval.authorizedById) {
+          throw new AppError(
+            'رمز المدير المشترك أو كلمة مرور الكاشير لا يكفيان؛ اعتماد الداخل النقدي يتطلب كلمة مرور حساب مدير محدد',
+            'DRAWER_CASH_IN_MANAGER_PASSWORD_REQUIRED',
+            403,
+          );
+        }
+        cashInApprovedByName = approval.authorizedByName;
+      }
+    }
     const signedAmount = toSignedCashDrawerAmount(movementType, amount);
 
     // The drawer movement and the expected_cash recomputation must be atomic and serialized on the
@@ -538,6 +577,14 @@ export class CashDrawerWriteService {
             isCashDrawerTransferType(movementType) ? Number(payload.counterpartAccountId || 0) : null,
           );
         }
+      }
+      if (movementType === 'cash_in' && this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'داخل نقدي للدرج باعتماد مدير',
+          `داخل نقدي ${amount} على وردية ${shift.doc_no || shift.id} بواسطة ${auth.username} باعتماد ${cashInApprovedByName || 'الإدارة'} — السبب: ${note}`,
+          auth,
+        );
       }
       return true;
     });

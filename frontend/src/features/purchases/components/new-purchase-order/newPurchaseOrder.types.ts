@@ -106,6 +106,9 @@ export type DocumentStatus = 'draft' | 'confirmed';
 
 export type PurchasePrototypeDraft = {
   supplier: string;
+  paymentType?: 'cash' | 'credit';
+  supplierInvoiceNo?: string;
+  confirmedNoSupplierInvoiceNo?: boolean;
   date: string;
   requiredDate: string;
   currency: string;
@@ -135,6 +138,7 @@ export type ValidationRowErrors = Partial<Record<'product' | 'qty' | 'price' | '
 
 export type ValidationErrors = {
   supplier?: string;
+  supplierInvoiceNo?: string;
   date?: string;
   requiredDate?: string;
   currency?: string;

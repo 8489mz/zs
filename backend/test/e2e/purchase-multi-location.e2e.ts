@@ -108,6 +108,7 @@ async function main() {
     const purchasePayload = {
       supplierId: Number(supplierId),
       paymentType: 'credit',
+      supplierInvoiceNo: `E2E-ML-${suffix}`,
       discount: 0,
       note: 'Multi location test',
       taxRate: 0,

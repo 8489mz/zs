@@ -35,6 +35,8 @@ import {
   type AssertOriginalPeriodOpen,
 } from '../helpers/purchase-cancel-amend-guards.helper';
 import { resolvePurchaseCashRestore, type PurchaseCashLeg } from '../helpers/purchase-drawer-cash.helper';
+import { assertSupplierInvoiceNumberGate } from '../helpers/supplier-invoice-number-gate.helper';
+import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
 
 export interface PurchasesWriteAmendDeps {
   db: Kysely<Database>;
@@ -152,7 +154,7 @@ export class PurchasesWriteAmendService {
 
     // Manager door once, before any reservation is burned.
     await this.deps.assertManagerApprovalForPurchaseChange(String(body.managerPin || '').trim(), auth);
-    await this.deps.createService.validateCreatePayload(replacement, auth);
+    await this.deps.createService.validateCreatePayload(replacement, auth, { deferSupplierInvoiceNumberGate: true });
 
     const existingResult = await this.deps.idempotency.reserveOperation({
       tenantId: scope.tenantId,
@@ -199,6 +201,31 @@ export class PurchasesWriteAmendService {
         const shapeBlock = this.assessAmendableShape(original as unknown as Record<string, unknown>);
         if (shapeBlock) throw new AppError(shapeBlock.message, shapeBlock.code, 422);
 
+        // Supplier-invoice-number gate with the documented legacy
+        // exception: a replacement that still has no number is allowed
+        // ONLY when the original itself had no number, same supplier,
+        // same payment type — correcting a legacy invoice must not be
+        // trapped, but switching cash->credit or changing supplier
+        // without a number is a new payable and gates normally. The
+        // exception is recorded in the combined audit row below.
+        const originalInvoiceNo = normalizeBillNumber(
+          (original as unknown as Record<string, unknown>).supplier_invoice_no as string | null,
+        );
+        const replacementInvoiceNo = normalizeBillNumber(replacement.supplierInvoiceNo);
+        const legacyNoNumberException =
+          !replacementInvoiceNo &&
+          !originalInvoiceNo &&
+          Number(replacement.supplierId) === Number(original.supplier_id) &&
+          (replacement.paymentType === 'credit') === (original.payment_type === 'credit');
+        if (!legacyNoNumberException) {
+          assertSupplierInvoiceNumberGate({
+            paymentType: replacement.paymentType === 'credit' ? 'credit' : 'cash',
+            lifecycleStatus: 'posted',
+            supplierInvoiceNo: replacement.supplierInvoiceNo,
+            confirmedNoSupplierInvoiceNo: replacement.confirmedNoSupplierInvoiceNo,
+          });
+        }
+
         // Where the original cash returns is where the replacement pays
         // from (same open drawer / main treasury), resolved and locked
         // before the cancel core moves stock. Credit originals and a
@@ -244,7 +271,7 @@ export class PurchasesWriteAmendService {
         await this.deps.audit.logWithExecutor(
           trx,
           'تصحيح فاتورة شراء (إلغاء وإعادة إصدار)',
-          `تم تصحيح فاتورة شراء #${purchaseId} بإلغائها وإصدار فاتورة جديدة #${result.purchaseId} بواسطة ${auth.username}؛ السبب: ${reason}`,
+          `تم تصحيح فاتورة شراء #${purchaseId} بإلغائها وإصدار فاتورة جديدة #${result.purchaseId} بواسطة ${auth.username}؛ السبب: ${reason}${legacyNoNumberException ? ' — استثناء فاتورة قديمة بدون رقم فاتورة مورد (نفس المورد ونفس نوع الدفع)' : ''}${!replacementInvoiceNo && replacement.confirmedNoSupplierInvoiceNo === true ? ' — شراء نقدي بدون فاتورة مورد بتأكيد صريح' : ''}`,
           auth,
         );
         return result;

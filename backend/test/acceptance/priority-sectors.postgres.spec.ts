@@ -213,6 +213,8 @@ async function main(): Promise<void> {
       {
         supplierId: f.supplierId,
         paymentType: 'credit',
+        supplierInvoiceNo: `PS-${randomUUID()}`,
+        confirmedDuplicateWarning: true,
         branchId: f.branchId,
         locationId: f.locationId,
         taxRate: 0,

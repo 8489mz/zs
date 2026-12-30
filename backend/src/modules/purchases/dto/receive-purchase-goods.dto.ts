@@ -1,5 +1,17 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 // INV-DTO-PILOT-PURCHASES-INVENTORY (D2 pilot): POST
 // /api/purchases/:id/receive-goods took an inline body type, so the
@@ -34,4 +46,15 @@ export class ReceivePurchaseGoodsDto {
   @IsOptional()
   @IsIn(['cash_drawer', 'main_treasury'])
   cashSource?: 'cash_drawer' | 'main_treasury';
+
+  /* Supplier invoice number supplied at receipt when the draft was
+   * created without one; mandatory to post a credit draft. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  supplierInvoiceNo?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  confirmedNoSupplierInvoiceNo?: boolean;
 }

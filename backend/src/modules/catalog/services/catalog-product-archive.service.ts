@@ -215,8 +215,6 @@ export class CatalogProductArchiveService {
         // one verified approval covers the rest of the call. The
         // zeroing itself is never blocked by fashion reconciliation
         // (allowMismatchForZeroing below) — only by this money gate.
-        let zeroingLossValue = 0;
-        let zeroingValueKnown = true;
         let zeroingApprovedById: number | null = null;
         let zeroingApproved = false;
 
@@ -270,15 +268,16 @@ export class CatalogProductArchiveService {
             const { unitValue, valueKnown } = writeOffUnitValue(product.cost_price, product.retail_price);
             const positiveLocQty = locReservedOrNonZero.reduce((sum, r) => sum + Math.max(0, Number(r.qty || 0)), 0);
             const zeroedQty = Math.max(positiveLocQty, Math.max(0, Number(product.stock_qty || 0)));
-            zeroingLossValue += zeroedQty * unitValue;
-            if (zeroedQty > 0 && !valueKnown) zeroingValueKnown = false;
+            // Per-product slice only: the cumulative gate's prior sum
+            // already includes earlier products' movements from this
+            // same transaction, so a running total would double-count.
             if (!zeroingApproved) {
               const approval = await assertWriteOffApproval(trx, {
                 tenantId: this.tenantId(actor),
                 auth: actor,
-                lossValue: zeroingLossValue,
+                lossValue: zeroedQty * unitValue,
                 hasLoss: zeroedQty > 0,
-                valueKnown: zeroingValueKnown,
+                valueKnown,
                 managerPin: options?.managerPin,
                 requiredMsg: 'تصفير رصيد الصنف عند الأرشفة يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
                 requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
@@ -615,18 +614,20 @@ export class CatalogProductArchiveService {
         if (!value.valueKnown) valueKnown = false;
         lossValue += qty * value.unitValue;
       }
-      await assertWriteOffApproval(this.db, {
-        tenantId: this.tenantId(actor),
-        auth: actor,
-        lossValue,
-        hasLoss,
-        valueKnown,
-        managerPin: payload.managerPin,
-        requiredMsg: 'تصفير أرصدة الأصناف عند الأرشفة الجماعية يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
-        requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
-        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير الأرشفة يتطلب كلمة مرور حساب مدير محدد',
-        passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
-      });
+      await this.db.transaction().execute((trx) =>
+        assertWriteOffApproval(trx, {
+          tenantId: this.tenantId(actor),
+          auth: actor,
+          lossValue,
+          hasLoss,
+          valueKnown,
+          managerPin: payload.managerPin,
+          requiredMsg: 'تصفير أرصدة الأصناف عند الأرشفة الجماعية يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+          requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+          passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير الأرشفة يتطلب كلمة مرور حساب مدير محدد',
+          passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+        }),
+      );
     }
     const nameById = new Map<number, string>(
       existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]),

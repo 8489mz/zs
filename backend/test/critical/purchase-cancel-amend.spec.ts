@@ -196,7 +196,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   return { pg, db };
 }
 
-function makeServices(db: Kysely<Database>, auditTitles: string[]): PurchasesWriteService {
+function makeServices(db: Kysely<Database>, auditTitles: string[], auditDetails: string[] = []): PurchasesWriteService {
   const foundation = {
     ensureForAuth: async () => undefined,
     ensureForScope: async () => undefined,
@@ -204,8 +204,9 @@ function makeServices(db: Kysely<Database>, auditTitles: string[]): PurchasesWri
   const posting = new AccountingPostingService(foundation);
   const auditStub = {
     log: async () => undefined,
-    logWithExecutor: async (_trx: unknown, title: string) => {
+    logWithExecutor: async (_trx: unknown, title: string, details?: string) => {
       auditTitles.push(title);
+      if (details) auditDetails.push(details);
     },
   };
   const queryStub = {
@@ -494,6 +495,93 @@ async function main(): Promise<void> {
     }
   }
 
+  // Case 9b: supplier-invoice-number gate on create + duplicate
+  // confirmation audit + legacy amend exception.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const auditDetails: string[] = [];
+      const svc = makeServices(db, [], auditDetails);
+      await rejectsWith(
+        svc.createPurchase(purchasePayload({ supplierInvoiceNo: undefined }), admin, 'gate-credit-1'),
+        'SUPPLIER_INVOICE_NO_REQUIRED',
+      );
+      await rejectsWith(
+        svc.createPurchase(
+          purchasePayload({ paymentType: 'cash', supplierInvoiceNo: undefined }),
+          admin,
+          'gate-cash-1',
+        ),
+        'SUPPLIER_INVOICE_NO_CONFIRMATION_REQUIRED',
+      );
+      assert.equal(await scalar(db, sql`select count(*) as value from purchases`), 0, 'gate refusals write nothing');
+      const cashId = await createOriginal(svc, {
+        paymentType: 'cash',
+        supplierInvoiceNo: undefined,
+        confirmedNoSupplierInvoiceNo: true,
+      });
+      assert.ok(cashId > 0, 'cash with explicit no-invoice confirmation posts');
+      assert.ok(
+        auditDetails.some((d) => d.includes('بدون فاتورة مورد بتأكيد صريح')),
+        'cash no-invoice confirmation is audited',
+      );
+      await sql`update purchases set created_at = NOW() where id = ${cashId}`.execute(db);
+      // Same supplier + same total (110) inside 30 days: suspicious
+      // duplicate needs explicit confirmation, and confirming is audited.
+      await rejectsWith(
+        svc.createPurchase(purchasePayload({ supplierInvoiceNo: 'INV-2' }), admin, 'gate-dup-1'),
+        'SUSPICIOUS_VENDOR_BILL',
+      );
+      const dupId = await createOriginal(svc, {
+        supplierInvoiceNo: 'INV-2',
+        confirmedDuplicateWarning: true,
+      });
+      assert.ok(dupId > 0, 'confirmed suspicious duplicate posts');
+      assert.ok(
+        auditDetails.some((d) => d.includes('اشتباه تكرار')),
+        'duplicate-warning confirmation is audited with the match',
+      );
+    } finally {
+      await pg.close();
+    }
+  }
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const auditDetails: string[] = [];
+      const svc = makeServices(db, [], auditDetails);
+      const originalId = await createOriginal(svc, { supplierInvoiceNo: 'INV-LEGACY' });
+      // Simulate a pre-gate legacy invoice with no supplier number.
+      await sql`update purchases set supplier_invoice_no = null where id = ${originalId}`.execute(db);
+      // Switching supplier without a number is a new payable: gates.
+      await rejectsWith(
+        svc.amendPurchase(
+          originalId,
+          amendBody({ supplierId: 999, supplierInvoiceNo: undefined }),
+          admin,
+          'amend-legacy-switch',
+        ),
+        'SUPPLIER_INVOICE_NO_REQUIRED',
+      );
+      // Same supplier + same payment type + still no number: the
+      // documented legacy exception lets the correction through and
+      // records itself in the combined audit row.
+      const result = await svc.amendPurchase(
+        originalId,
+        amendBody({ supplierInvoiceNo: undefined }),
+        admin,
+        'amend-legacy-1',
+      );
+      assert.ok(Number(result.purchaseId) > 0, 'legacy no-number amend is not trapped');
+      assert.ok(
+        auditDetails.some((d) => d.includes('استثناء فاتورة قديمة بدون رقم فاتورة مورد')),
+        'legacy exception is recorded in audit',
+      );
+    } finally {
+      await pg.close();
+    }
+  }
+
   // Case 10: source pins.
   {
     const controller = readFileSync(resolve(__dirname, '../../src/modules/purchases/purchases.controller.ts'), 'utf8');
@@ -515,6 +603,12 @@ async function main(): Promise<void> {
     assert.equal(invariants.split('INV-PURCHASE-CANCEL-AMEND').length - 1 >= 1, true, 'invariant entry exists');
     const entryLines = invariants.split('\n').filter((line) => line.startsWith('- INV-PURCHASE-CANCEL-AMEND'));
     assert.equal(entryLines.length, 1, 'invariant entry exactly once');
+    const gateLines = invariants
+      .split('\n')
+      .filter(
+        (line) => line.startsWith('- INV-') && line.split(' ')[1] === 'INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE',
+      );
+    assert.equal(gateLines.length, 1, 'supplier-invoice-number gate invariant exactly once');
   }
 
   console.log('purchase-cancel-amend: all cases passed');

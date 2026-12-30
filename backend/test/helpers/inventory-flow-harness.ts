@@ -206,10 +206,13 @@ export async function bootInventoryFlow(currency: string, tenantId = `flow-${cur
 
 export type InventoryFlow = Awaited<ReturnType<typeof bootInventoryFlow>>;
 
+let purchaseInvoiceSeq = 0;
 export function purchasePayload(flow: InventoryFlow, productId: number, qty: number, cost: number, cartons = false) {
   return {
     supplierId: flow.supplierId,
     paymentType: 'credit',
+    supplierInvoiceNo: `FLOW-INV-${++purchaseInvoiceSeq}`,
+    confirmedDuplicateWarning: true,
     branchId: flow.branchId,
     locationId: flow.storeId,
     items: [{ productId, qty, cost, unitName: cartons ? 'كرتونة' : 'قطعة', unitMultiplier: cartons ? CARTON : 1 }],

@@ -96,7 +96,13 @@ export async function findSupplierInvoiceDuplicate(
  */
 export async function assertSupplierInvoiceUnique(
   trx: Kysely<Database>,
-  params: { tenantId: string; supplierId: number; supplierInvoiceNo: string | null | undefined },
+  params: {
+    tenantId: string;
+    supplierId: number;
+    supplierInvoiceNo: string | null | undefined;
+    excludePurchaseId?: number | null;
+    excludeSupplierBillId?: number | null;
+  },
 ): Promise<void> {
   const duplicate = await findSupplierInvoiceDuplicate(trx, params);
   if (duplicate) {

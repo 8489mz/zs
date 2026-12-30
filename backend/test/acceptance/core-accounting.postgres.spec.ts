@@ -271,6 +271,8 @@ async function main() {
       {
         supplierId: f.supplierId,
         paymentType: 'credit',
+        supplierInvoiceNo: `ACC-${randomUUID()}`,
+        confirmedDuplicateWarning: true,
         branchId: f.branchId,
         locationId: f.locationId,
         taxRate: 14,
@@ -2560,6 +2562,7 @@ async function main() {
       {
         supplierId: kwdPayments.supplierId,
         paymentType: 'credit',
+        supplierInvoiceNo: `ACC-${randomUUID()}`,
         branchId: kwdPayments.branchId,
         locationId: kwdPayments.locationId,
         taxRate: 0,
@@ -3848,6 +3851,7 @@ async function main() {
       {
         supplierId: moving.supplierId,
         paymentType: 'credit',
+        supplierInvoiceNo: `ACC-${randomUUID()}`,
         branchId: moving.branchId,
         locationId: moving.locationId,
         taxRate: 0,

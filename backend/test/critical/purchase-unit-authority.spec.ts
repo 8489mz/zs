@@ -21,10 +21,13 @@ function refusal(code: string) {
   };
 }
 
+let invoiceSeq = 0;
 function payload(flow: InventoryFlow, items: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}) {
   return {
     supplierId: flow.supplierId,
     paymentType: 'credit',
+    supplierInvoiceNo: `UNIT-INV-${++invoiceSeq}`,
+    confirmedDuplicateWarning: true,
     branchId: flow.branchId,
     locationId: flow.storeId,
     items,

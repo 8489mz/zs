@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from '../../database/kysely';
+import { sql, type Kysely, type Transaction } from '../../database/kysely';
 import type { Database } from '../../database/database.types';
 import type { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../errors/app-error';
@@ -192,6 +192,22 @@ export interface WriteOffApprovalResult {
  *   staff keep flowing while a large one never leaves unapproved by
  *   default; a tenant may lower it, and 0 means every positive loss
  *   needs approval), or
+ * - INV-WRITEOFF-CUMULATIVE-APPROVAL (2026-12-30): the user's prior
+ *   UNAPPROVED write-off value across ALL gate paths (negative
+ *   adjustment, damaged, final-issue sink, archive/fashion zeroing,
+ *   food waste) since their last manager-approved write-off, plus
+ *   this operation, reaches the threshold. Slicing 499 across calls
+ *   or across paths (damaged today, adjustment tomorrow) no longer
+ *   walks under the gate; only a manager approval settles the
+ *   accumulation, persisted as approved_by on the movement row by
+ *   every caller. Same model as the bin quick-audit cumulative gate,
+ *   keyed tenant+user (cross-product is the point) under a
+ *   pg_advisory_xact_lock when inside a transaction. Recorded value
+ *   is cost-basis total_cost, so a zero-cost item valued at retail by
+ *   the gate undercounts in the prior sum (known limit; the current
+ *   operation still gates at retail value). Stricter paths (bin
+ *   audit, stock-count variance, transfer-receipt shortage) keep
+ *   their own rules and neither feed nor settle this accumulation.
  * - the loss value cannot be established (no cost and no retail).
  *
  * Approval means an admin/super_admin actor, or the login password of
@@ -200,8 +216,9 @@ export interface WriteOffApprovalResult {
  * and never satisfies it, and no client-supplied flag counts. Callers
  * aggregate the WHOLE operation's loss (all items/variants/products
  * in the call) into lossValue so one call cannot slice under the
- * threshold; slicing across separate calls remains bounded by the
- * audit trail, owner alerts, and the tenant's threshold/shield.
+ * threshold, and the cumulative prior sum closes slicing across
+ * separate calls. Callers must stamp the returned approvedById on
+ * the movement row, or the accumulation never settles.
  */
 export async function assertWriteOffApproval(
   db: Kysely<Database> | Transaction<Database>,
@@ -224,8 +241,50 @@ export async function assertWriteOffApproval(
   const antiTheft = await loadAntiTheftSettings(db, params.tenantId);
   const threshold = antiTheft.writeOffAlertThreshold;
   const lossValue = Number.isFinite(params.lossValue) && params.lossValue > 0 ? params.lossValue : 0;
-  const required =
+  let priorUnapprovedValue = 0;
+  let required =
     params.hasLoss && (antiTheft.requireManagerForWriteOff || !params.valueKnown || lossValue >= threshold);
+  if (params.hasLoss && !required) {
+    // Cumulative leg: only decides the not-yet-required case. The
+    // advisory lock serializes same tenant+user write-offs inside a
+    // transaction so concurrent slices cannot both read the same
+    // prior sum; a non-transaction caller (bulk-archive pre-gate)
+    // still gets the sum, and its per-product toggles re-gate inside
+    // their own transactions under the lock.
+    const userId = Number(params.auth?.userId || 0);
+    if (userId > 0) {
+      if ((db as { isTransaction?: boolean }).isTransaction === true) {
+        await sql`select pg_advisory_xact_lock(hashtext(${`write_off:${params.tenantId}:${userId}`}))`.execute(db);
+      }
+      const prior = await sql<{ prior_value: string | number | null }>`
+        select coalesce(sum(coalesce(total_cost, abs(qty * coalesce(unit_cost, 0)))), 0) as prior_value
+        from stock_movements
+        where tenant_id = ${params.tenantId}
+          and created_by = ${userId}
+          and qty < 0
+          and (
+            (reference_type = 'inventory_adjustment' and movement_type in ('adjust', 'deduct'))
+            or (movement_type = 'damaged' and reference_type in ('damaged_stock', 'food_waste'))
+            or (movement_type = 'transfer_final_issue' and reference_type = 'transfer')
+          )
+          and (to_jsonb(stock_movements)->>'approved_by') is null
+          and id > coalesce((
+            select max(id) from stock_movements
+            where tenant_id = ${params.tenantId}
+              and created_by = ${userId}
+              and qty < 0
+              and (
+                (reference_type = 'inventory_adjustment' and movement_type in ('adjust', 'deduct'))
+                or (movement_type = 'damaged' and reference_type in ('damaged_stock', 'food_waste'))
+                or (movement_type = 'transfer_final_issue' and reference_type = 'transfer')
+              )
+              and (to_jsonb(stock_movements)->>'approved_by') is not null
+          ), 0)
+      `.execute(db);
+      priorUnapprovedValue = Number(prior.rows[0]?.prior_value || 0);
+      if (priorUnapprovedValue + lossValue >= threshold) required = true;
+    }
+  }
   if (!required) return { required: false, approvedById: null, approvedByName: null, threshold };
   const role = String(params.auth?.role || '').trim();
   if (role === 'admin' || role === 'super_admin') {
@@ -239,7 +298,7 @@ export async function assertWriteOffApproval(
   const secret = String(params.managerPin || '').trim();
   if (!secret) {
     throw new AppError(
-      `${params.requiredMsg} (قيمة الخصم ${lossValue}، حد الاعتماد ${threshold})`,
+      `${params.requiredMsg} (قيمة الخصم ${lossValue}${priorUnapprovedValue > 0 ? ` + خصومات سابقة غير معتمدة ${priorUnapprovedValue}` : ''}، حد الاعتماد ${threshold})`,
       params.requiredCode,
       403,
     );

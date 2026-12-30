@@ -37,6 +37,10 @@ interface HeaderSectionProps {
   setCurrency: (val: string) => void;
   paymentType: 'cash' | 'credit';
   setPaymentType: (val: 'cash' | 'credit') => void;
+  supplierInvoiceNo: string;
+  setSupplierInvoiceNo: (val: string) => void;
+  confirmedNoSupplierInvoiceNo: boolean;
+  setConfirmedNoSupplierInvoiceNo: (val: boolean) => void;
   cashPayout: CashPayoutSourceState;
   contact: string;
   setContact: (val: string) => void;
@@ -242,6 +246,36 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
                 { value: 'cash', label: __t('purchases.new_purchase_order.purchase_order_header_section.s10', "كاش (دفع فوري من الخزينة)") },
               ]}
             />
+          </Field>
+          <Field label="رقم فاتورة المورد" error={props.validationErrors.supplierInvoiceNo}>
+            <input
+              id="supplier-invoice-no-input"
+              className="purchase-prototype-field-input"
+              type="text"
+              maxLength={100}
+              placeholder={props.paymentType === 'credit' ? 'إجباري في الآجل — الرقم كما هو على فاتورة المورد' : 'الرقم كما هو على فاتورة المورد'}
+              value={props.supplierInvoiceNo}
+              onChange={(event) => {
+                props.markDocumentDirty();
+                props.clearDocumentFieldError('supplierInvoiceNo');
+                props.setSupplierInvoiceNo(event.target.value);
+                if (event.target.value.trim()) props.setConfirmedNoSupplierInvoiceNo(false);
+              }}
+            />
+            {props.paymentType === 'cash' && !props.supplierInvoiceNo.trim() ? (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
+                <input
+                  type="checkbox"
+                  checked={props.confirmedNoSupplierInvoiceNo}
+                  onChange={(event) => {
+                    props.markDocumentDirty();
+                    props.clearDocumentFieldError('supplierInvoiceNo');
+                    props.setConfirmedNoSupplierInvoiceNo(event.target.checked);
+                  }}
+                />
+                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+              </label>
+            ) : null}
           </Field>
           {props.paymentType === 'cash' ? (
             <CashPayoutSourceField

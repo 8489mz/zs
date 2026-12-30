@@ -44,7 +44,10 @@ export function usePurchaseActions(onUpdateSuccess?: (result: PurchaseMutationRe
         taxRate: Number(purchase.taxRate || 0),
         pricesIncludeTax: Boolean(purchase.pricesIncludeTax),
         note: payload.note || '',
-        ...(purchase.supplierInvoiceNo ? { supplierInvoiceNo: purchase.supplierInvoiceNo } : {}),
+        ...((payload.supplierInvoiceNo !== undefined ? payload.supplierInvoiceNo : purchase.supplierInvoiceNo)
+          ? { supplierInvoiceNo: payload.supplierInvoiceNo !== undefined ? payload.supplierInvoiceNo : purchase.supplierInvoiceNo }
+          : {}),
+        ...(payload.confirmedNoSupplierInvoiceNo ? { confirmedNoSupplierInvoiceNo: true } : {}),
         ...(purchase.branchId ? { branchId: Number(purchase.branchId) } : {}),
         ...(purchase.locationId ? { locationId: Number(purchase.locationId) } : {}),
         items: payload.items.map((item) => ({

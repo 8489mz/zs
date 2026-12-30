@@ -47,6 +47,7 @@ import {
 } from '../engines/duplicate-bill-detector.engine';
 import { assertImportProjectInTenant } from '../helpers/purchase-import-project.helper';
 import { assertSupplierInvoiceUnique } from '../helpers/supplier-invoice-uniqueness.helper';
+import { assertSupplierInvoiceNumberGate } from '../helpers/supplier-invoice-number-gate.helper';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
@@ -127,7 +128,11 @@ export class PurchasesWriteCreateService {
    * (INV-PURCHASE-CANCEL-AMEND): discipline + required-date bounds run
    * before any idempotency reservation is burned.
    */
-  async validateCreatePayload(payload: UpsertPurchaseDto, auth: AuthContext): Promise<void> {
+  async validateCreatePayload(
+    payload: UpsertPurchaseDto,
+    auth: AuthContext,
+    opts: { deferSupplierInvoiceNumberGate?: boolean } = {},
+  ): Promise<void> {
     const scope = requireTenantScope(auth);
     await validatePurchaseCreateDiscipline(
       this.db,
@@ -155,6 +160,17 @@ export class PurchasesWriteCreateService {
       if (!requiredCheck.ok) {
         throw new AppError('تاريخ التسليم المطلوب خارج النطاق المسموح به.', 'PURCHASE_REQUIRED_DATE_OUT_OF_RANGE', 400);
       }
+    }
+    // Supplier-invoice-number gate before any reservation is burned.
+    // Amend defers it into its transaction, where the original row
+    // decides the documented legacy exception.
+    if (!opts.deferSupplierInvoiceNumberGate) {
+      assertSupplierInvoiceNumberGate({
+        paymentType: payload.paymentType === 'credit' ? 'credit' : 'cash',
+        lifecycleStatus: payload.lifecycleStatus,
+        supplierInvoiceNo: payload.supplierInvoiceNo,
+        confirmedNoSupplierInvoiceNo: payload.confirmedNoSupplierInvoiceNo,
+      });
     }
   }
 
@@ -917,7 +933,20 @@ export class PurchasesWriteCreateService {
     // rolls the purchase (and its idempotency commit) back instead of
     // reporting an error for a purchase that already committed.
     if (!opts.skipAudit) {
-      await this.audit.logWithExecutor(trx, 'شراء', `تم تسجيل فاتورة شراء PUR-${id} بواسطة ${auth.username}`, auth);
+      const auditNotes: string[] = [];
+      if (!normalizeBillNumber(payload.supplierInvoiceNo) && payload.confirmedNoSupplierInvoiceNo === true) {
+        auditNotes.push('شراء نقدي بدون فاتورة مورد بتأكيد صريح من المستخدم');
+      }
+      if (duplicateCheck.hasSuspiciousDuplicates && payload.confirmedDuplicateWarning === true) {
+        const matches = duplicateCheck.matches.map((m) => `${m.docNo} (${m.reason}، ${m.total})`).join('، ');
+        auditNotes.push(`تأكيد تجاوز تحذير اشتباه تكرار فاتورة المورد: ${matches}`);
+      }
+      await this.audit.logWithExecutor(
+        trx,
+        'شراء',
+        `تم تسجيل فاتورة شراء PUR-${id} بواسطة ${auth.username}${auditNotes.length ? ` — ${auditNotes.join('؛ ')}` : ''}`,
+        auth,
+      );
     }
 
     return {

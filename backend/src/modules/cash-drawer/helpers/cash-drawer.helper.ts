@@ -529,7 +529,16 @@ export function assertCashDrawerNote(note: string, code = 'NOTE_REQUIRED', minLe
 export type CashDrawerMovementType = 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
 export function normalizeCashDrawerMovementType(type?: string): CashDrawerMovementType {
   const raw = String(type || '').trim();
-  if (raw === '') return 'cash_in';
+  // INV-DRAWER-CASH-IN-NAMED-MANAGER-APPROVAL: no implicit default —
+  // a missing/empty type used to become cash_in (the revenue-posting
+  // type); the caller must name the movement explicitly.
+  if (raw === '') {
+    throw new AppError(
+      'حدد نوع حركة الدرج صراحة (تغذية من الخزنة، تحويل للخزنة، داخل، خارج، أو تحويل بين الأدراج)',
+      'DRAWER_MOVEMENT_TYPE_REQUIRED',
+      400,
+    );
+  }
   if (
     raw === 'cash_in' ||
     raw === 'cash_out' ||
@@ -555,9 +564,12 @@ export function toSignedCashDrawerAmount(type: CashDrawerMovementType, amount: n
 // INV-DRAWER-MONEY-IN-NO-PASSWORD: only money-OUT movements need a
 // password — cash leaves the drawer, so the approval secret (the
 // cashier's own password, manager PIN fallback; or strict manager
-// approval for drawer_transfer) proves who moved it out. Money-IN
-// (cash_in, safe_replenishment) enters the drawer, so there is no
-// loss to guard and no secret is required.
+// approval for drawer_transfer) proves who moved it out.
+// safe_replenishment (تغذية الدرج من الخزنة) enters the drawer from
+// the safe, so there is no loss to guard and no secret is required
+// (owner decision reaffirmed 2026-12-30). cash_in is NOT in that
+// class any more: it posts revenue (7100), so it requires a named
+// manager's password approval in the write service.
 export function isCashDrawerOutboundType(type: CashDrawerMovementType): boolean {
   return type === 'cash_out' || type === 'safe_drop' || type === 'drawer_transfer';
 }

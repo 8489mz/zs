@@ -136,6 +136,7 @@ async function createTestDb(currency = 'EGP'): Promise<{
     CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE suppliers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, doc_no text, supplier_invoice_no text, normalized_invoice_number text);
     INSERT INTO suppliers (id, tenant_id, account_id, name, balance, is_active) VALUES (1, '${TENANT}', '${ACCOUNT}', 'Supplier A', 0, true);
     CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE treasury_transactions (id bigserial PRIMARY KEY, txn_type text, amount numeric, payment_channel text, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
@@ -534,6 +535,8 @@ async function main(): Promise<void> {
         {
           supplierId: 1,
           paymentType: 'credit',
+          supplierInvoiceNo: `NEG-INV-${sc.id}`,
+          confirmedDuplicateWarning: true,
           branchId: 1,
           locationId: 10,
           items: [{ productId: sc.id, qty: sc.buyQty, cost: sc.buyCost, locationId: 10 }],
@@ -668,6 +671,8 @@ async function main(): Promise<void> {
         {
           supplierId: 1,
           paymentType: 'credit',
+          supplierInvoiceNo: 'NEG-INV-70',
+          confirmedDuplicateWarning: true,
           branchId: 1,
           locationId: 10,
           items: [{ productId: 70, qty: 10, cost: 100, locationId: 10 }],
@@ -709,6 +714,8 @@ async function main(): Promise<void> {
         {
           supplierId: 1,
           paymentType: 'credit',
+          supplierInvoiceNo: 'NEG-INV-90',
+          confirmedDuplicateWarning: true,
           branchId: 1,
           locationId: 10,
           items: [{ productId: 90, qty: 5, cost: 1.375, locationId: 10 }],

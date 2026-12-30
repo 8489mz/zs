@@ -8,7 +8,7 @@ export class CashMovementDto {
   @MaxLength(160)
   requestKey!: string;
 
-  @IsOptional() @IsIn(['cash_in', 'cash_out', 'safe_drop', 'safe_replenishment', 'drawer_transfer']) type?:
+  @IsIn(['cash_in', 'cash_out', 'safe_drop', 'safe_replenishment', 'drawer_transfer']) type!:
     'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
   @Transform(({ value }) => Number(value)) @IsNumber() amount!: number;
   @IsString() @MaxLength(500) note!: string;

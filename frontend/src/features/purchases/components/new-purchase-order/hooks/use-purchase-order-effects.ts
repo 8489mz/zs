@@ -31,6 +31,9 @@ export interface UsePurchaseOrderEffectsArgs {
   setInlineMessage: Dispatch<SetStateAction<{ tone: InlineMessageTone; text: string } | null>>;
   // S1 form-state
   supplier: string;
+  paymentType: 'cash' | 'credit';
+  supplierInvoiceNo: string;
+  confirmedNoSupplierInvoiceNo: boolean;
   date: string;
   requiredDate: string;
   currency: string;
@@ -83,6 +86,9 @@ export function usePurchaseOrderEffects(args: UsePurchaseOrderEffectsArgs) {
     inlineMessage,
     setInlineMessage,
     supplier,
+    paymentType,
+    supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
     date,
     requiredDate,
     currency,
@@ -141,6 +147,9 @@ export function usePurchaseOrderEffects(args: UsePurchaseOrderEffectsArgs) {
 
       restoreDraftFromStorage({
         supplier: parsed.supplier ?? supplier,
+        paymentType: parsed.paymentType === 'cash' ? 'cash' : 'credit',
+        supplierInvoiceNo: parsed.supplierInvoiceNo ?? '',
+        confirmedNoSupplierInvoiceNo: parsed.confirmedNoSupplierInvoiceNo === true,
         date: parsed.date ?? date,
         requiredDate: parsed.requiredDate ?? requiredDate,
         currency: parsed.currency ?? currency,
@@ -216,6 +225,9 @@ export function usePurchaseOrderEffects(args: UsePurchaseOrderEffectsArgs) {
     return () => window.clearTimeout(timer);
   }, [
     supplier,
+    paymentType,
+    supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
     date,
     requiredDate,
     currency,

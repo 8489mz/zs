@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -118,7 +119,15 @@ export class UpsertPurchaseDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   supplierInvoiceNo?: string;
+
+  /* Explicit confirmation that a CASH posted purchase genuinely has
+   * no supplier invoice document. Credit posted purchases always
+   * require supplierInvoiceNo (server gate). */
+  @IsOptional()
+  @IsBoolean()
+  confirmedNoSupplierInvoiceNo?: boolean;
 
   @IsOptional()
   @IsBoolean()

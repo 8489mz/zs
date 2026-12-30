@@ -34,6 +34,9 @@ export function usePurchaseOrderFormState() {
   const [lines, setLines] = useState<PrototypeLine[]>([{ id: Date.now(), productId: null, itemName: '', qty: 1, unitPrice: 0, warehouse: '' }]);
   const [supplier, setSupplier] = useState('');
   const [paymentType, setPaymentType] = useState<'cash' | 'credit'>('credit');
+  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [confirmedNoSupplierInvoiceNo, setConfirmedNoSupplierInvoiceNo] = useState(false);
+  const [confirmedDuplicateWarning, setConfirmedDuplicateWarning] = useState(false);
   const [date, setDate] = useState(todayLocalDateKey());
   const [requiredDate, setRequiredDate] = useState(addDaysLocalDateKey(5));
   const [currency, setCurrency] = useState('');
@@ -68,6 +71,9 @@ export function usePurchaseOrderFormState() {
     setLines([{ id: Date.now(), productId: null, itemName: '', qty: 1, unitPrice: 0, warehouse: '' }]);
     setSupplier('');
     setPaymentType('credit');
+    setSupplierInvoiceNo('');
+    setConfirmedNoSupplierInvoiceNo(false);
+    setConfirmedDuplicateWarning(false);
     setDate(todayLocalDateKey());
     setRequiredDate(addDaysLocalDateKey(5));
     setCurrency('EGP');
@@ -105,6 +111,12 @@ export function usePurchaseOrderFormState() {
     setSupplier,
     paymentType,
     setPaymentType,
+    supplierInvoiceNo,
+    setSupplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
+    setConfirmedNoSupplierInvoiceNo,
+    confirmedDuplicateWarning,
+    setConfirmedDuplicateWarning,
     date,
     setDate,
     requiredDate,

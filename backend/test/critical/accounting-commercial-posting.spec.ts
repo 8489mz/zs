@@ -72,6 +72,7 @@ async function main() {
         branch_id bigint,location_id bigint,qty numeric DEFAULT 0,reserved_qty numeric DEFAULT 0,updated_at timestamptz);
       CREATE TABLE customers (id bigint,tenant_id text,balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE suppliers (id bigint,tenant_id text,balance numeric DEFAULT 0,updated_at timestamptz);
+      CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, doc_no text, supplier_invoice_no text, normalized_invoice_number text);
       INSERT INTO customers VALUES (25,'t1',0);
       INSERT INTO suppliers VALUES (9,'t1',0,NULL);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text, customer_id bigint,
@@ -464,8 +465,9 @@ async function main() {
       CREATE TABLE IF NOT EXISTS supplier_ledger (tenant_id text,account_id text,supplier_id bigint,entry_type text,
         amount numeric,balance_after numeric,note text,reference_type text,reference_id bigint,branch_id bigint,location_id bigint,created_by bigint);
       INSERT INTO products VALUES (10,'t1','a1','Cartons',12,0,80,NULL);
-      INSERT INTO purchases(id,tenant_id,doc_no,supplier_id,payment_type,subtotal,tax_amount,total,status)
-        VALUES (10,'t1','P10',9,'credit',1368,168,1368,'draft'), (11,'t1','P11',9,'credit',1368,168,1368,'draft');
+      ALTER TABLE purchases ADD COLUMN IF NOT EXISTS supplier_invoice_no text;
+      INSERT INTO purchases(id,tenant_id,doc_no,supplier_id,payment_type,supplier_invoice_no,subtotal,tax_amount,total,status)
+        VALUES (10,'t1','P10',9,'credit','ACP-10',1368,168,1368,'draft'), (11,'t1','P11',9,'credit','ACP-11',1368,168,1368,'draft');
       INSERT INTO purchase_items(tenant_id,purchase_id,product_id,qty,unit_cost,unit_multiplier)
         VALUES ('t1',10,10,1,1368,12),('t1',11,10,1,1368,12);
     `);

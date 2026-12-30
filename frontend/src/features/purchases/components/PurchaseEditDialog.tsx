@@ -28,7 +28,7 @@ interface PurchaseEditDialogProps {
    * reissues a new invoice with the edited lines. */
   mode?: 'edit' | 'amend';
   onCancel: () => void;
-  onSave: (payload: { paymentType: string; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; bonusQty?: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string; categoryId?: string; batchNumber?: string }> }) => Promise<void> | void;
+  onSave: (payload: { paymentType: string; supplierInvoiceNo: string; confirmedNoSupplierInvoiceNo: boolean; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; bonusQty?: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string; categoryId?: string; batchNumber?: string }> }) => Promise<void> | void;
 }
 
 export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessage = '', mode = 'edit', onCancel, onSave }: PurchaseEditDialogProps) {
@@ -38,6 +38,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const isAdmin = isAdminUser(user);
 
   const [paymentType, setPaymentType] = useState('cash');
+  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [confirmedNoSupplierInvoiceNo, setConfirmedNoSupplierInvoiceNo] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; bonusQty: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string; categoryId?: string; batchNumber?: string }>>([]);
@@ -65,6 +67,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   useEffect(() => {
     if (!open || !purchase) return;
     setPaymentType(purchase.paymentType || 'cash');
+    setSupplierInvoiceNo(purchase.supplierInvoiceNo || '');
+    setConfirmedNoSupplierInvoiceNo(false);
     setDiscount(Number(purchase.discount || 0));
     setNote(purchase.note || '');
     setItems((purchase.items || []).map((item) => ({
@@ -110,11 +114,12 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     if (!purchase) return false;
     return (
       paymentType !== (purchase.paymentType || 'cash')
+      || supplierInvoiceNo !== (purchase.supplierInvoiceNo || '')
       || Number(discount || 0) !== Number(purchase.discount || 0)
       || note !== (purchase.note || '')
       || JSON.stringify(normalizedItems) !== JSON.stringify(baselineItems)
     );
-  }, [baselineItems, discount, normalizedItems, note, paymentType, purchase]);
+  }, [baselineItems, discount, normalizedItems, note, paymentType, purchase, supplierInvoiceNo]);
   useUnsavedChangesGuard(open && isDirty && !isBusy);
 
   // INV-FE2-FRONTEND-BOOK-DIGITS: the preview totals round at the
@@ -152,6 +157,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   function handleReset() {
     if (!purchase) return;
     setPaymentType(purchase.paymentType || 'cash');
+    setSupplierInvoiceNo(purchase.supplierInvoiceNo || '');
+    setConfirmedNoSupplierInvoiceNo(false);
     setDiscount(Number(purchase.discount || 0));
     setNote(purchase.note || '');
     setItems((purchase.items || []).map((item) => ({
@@ -180,6 +187,16 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       setLocalError('راجع الكميات والتكلفة داخل الفاتورة');
       return;
     }
+    const legacyNoNumber =
+      isAmend && !String(purchase?.supplierInvoiceNo || '').trim() && paymentType === (purchase?.paymentType || 'cash');
+    if (paymentType === 'credit' && !supplierInvoiceNo.trim() && !legacyNoNumber) {
+      setLocalError('رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.');
+      return;
+    }
+    if (paymentType === 'cash' && !supplierInvoiceNo.trim() && !confirmedNoSupplierInvoiceNo) {
+      setLocalError('أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.');
+      return;
+    }
     if (discount < 0) {
       setLocalError('الخصم لا يمكن أن يكون سالبًا');
       return;
@@ -196,6 +213,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     try {
       await onSave({
         paymentType,
+        supplierInvoiceNo: supplierInvoiceNo.trim(),
+        confirmedNoSupplierInvoiceNo,
         discount: Number(discount || 0),
         note,
         editReason: String(editReason || '').trim(),
@@ -244,6 +263,15 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
               searchable={false}
               disabled={isBusy}
             />
+          </Field>
+          <Field label="رقم فاتورة المورد" hint={isAmend && !String(purchase.supplierInvoiceNo || '').trim() ? 'الفاتورة الأصلية بدون رقم؛ لو الرقم موجود أدخله، ولو مش متاح هيتسجل استثناء فاتورة قديمة في التدقيق' : undefined}>
+            <input type="text" maxLength={100} value={supplierInvoiceNo} onChange={(e) => { setSupplierInvoiceNo(e.target.value); if (e.target.value.trim()) setConfirmedNoSupplierInvoiceNo(false); }} disabled={isBusy} placeholder="الرقم كما هو على فاتورة المورد" />
+            {paymentType === 'cash' && !supplierInvoiceNo.trim() ? (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
+                <input type="checkbox" checked={confirmedNoSupplierInvoiceNo} onChange={(e) => setConfirmedNoSupplierInvoiceNo(e.target.checked)} disabled={isBusy} />
+                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+              </label>
+            ) : null}
           </Field>
           <Field label={t('purchases.purchase_edit_dialog.s8', "خصم الفاتورة")}><input inputMode="decimal" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value || 0))} disabled={isBusy} /></Field>
           <div style={{ gridColumn: '1 / -1' }}><Field label={t('purchases.purchase_edit_dialog.s9', "ملاحظات")}><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} disabled={isBusy} /></Field></div>

@@ -11,7 +11,7 @@ import type {
 } from '../newPurchaseOrder.types';
 
 type ConfirmFocusTarget =
-  | { kind: 'field'; field: 'supplier' | 'date' | 'requiredDate' | 'currency' }
+  | { kind: 'field'; field: 'supplier' | 'supplierInvoiceNo' | 'date' | 'requiredDate' | 'currency' }
   | { kind: 'line'; lineId: number; field: 'product' | 'qty' | 'price' | 'warehouse' };
 
 export interface UsePurchaseOrderValidationArgs {
@@ -26,6 +26,9 @@ export interface UsePurchaseOrderValidationArgs {
   currencyInputRef: { current: HTMLInputElement | null };
   suppliers: SupplierOption[];
   supplier: string;
+  paymentType: 'cash' | 'credit';
+  supplierInvoiceNo: string;
+  confirmedNoSupplierInvoiceNo: boolean;
   t: ReturnType<typeof useTranslation>['t'];
   date: string;
   requiredDate: string;
@@ -46,6 +49,9 @@ export function usePurchaseOrderValidation({
   currencyInputRef,
   suppliers,
   supplier,
+  paymentType,
+  supplierInvoiceNo,
+  confirmedNoSupplierInvoiceNo,
   t,
   date,
   requiredDate,
@@ -92,6 +98,11 @@ export function usePurchaseOrderValidation({
         return;
       }
 
+      if (target.field === 'supplierInvoiceNo') {
+        focusFieldBySelector('#supplier-invoice-no-input');
+        return;
+      }
+
       if (target.field === 'date') {
         dateInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         dateInputRef.current?.focus();
@@ -134,6 +145,17 @@ export function usePurchaseOrderValidation({
     if (!supplier.trim() || !selectedSupplierObj) {
       nextErrors.supplier = t('select_supplier_error');
       addFirstTarget({ kind: 'field', field: 'supplier' });
+    }
+
+    // INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE (client mirror; server
+    // enforces): credit needs the supplier document number, cash
+    // without one needs the explicit confirmation.
+    if (!supplierInvoiceNo.trim() && paymentType === 'credit') {
+      nextErrors.supplierInvoiceNo = 'رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.';
+      addFirstTarget({ kind: 'field', field: 'supplierInvoiceNo' });
+    } else if (!supplierInvoiceNo.trim() && paymentType === 'cash' && !confirmedNoSupplierInvoiceNo) {
+      nextErrors.supplierInvoiceNo = 'أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.';
+      addFirstTarget({ kind: 'field', field: 'supplierInvoiceNo' });
     }
 
     if (!date.trim()) {
@@ -240,7 +262,7 @@ export function usePurchaseOrderValidation({
     }
 
     return {
-      valid: !nextErrors.supplier && !nextErrors.date && !nextErrors.requiredDate && !nextErrors.currency && Object.keys(nextErrors.rows).length === 0,
+      valid: !nextErrors.supplier && !nextErrors.supplierInvoiceNo && !nextErrors.date && !nextErrors.requiredDate && !nextErrors.currency && Object.keys(nextErrors.rows).length === 0,
       errors: nextErrors,
       firstInvalidTarget
     };
