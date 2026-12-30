@@ -266,7 +266,7 @@ async function testContentLengthIncompleteDownload(): Promise<void> {
     await assert.rejects(
       () =>
         downloadArchiveWithIntegrity({
-          url: 'https://github.com/8489mx/zsupdates/releases/download/v1.2.2/Z-ERP-Patch-v1.2.2.zip',
+          url: 'https://github.com/8489mz/zsupdates/releases/download/v1.2.2/Z-ERP-Patch-v1.2.2.zip',
           destinationPath: dest,
           expectedSizeBytes: fullPayload.length,
           fetchImpl: truncatedFetch,
@@ -295,7 +295,7 @@ async function testContentLengthIncompleteDownload(): Promise<void> {
     }) as typeof fetch;
 
     const dl = await downloadArchiveWithIntegrity({
-      url: 'https://github.com/8489mx/zsupdates/releases/download/v1.2.2/Z-ERP-Patch-v1.2.2.zip',
+      url: 'https://github.com/8489mz/zsupdates/releases/download/v1.2.2/Z-ERP-Patch-v1.2.2.zip',
       destinationPath: dest,
       expectedSizeBytes: fullPayload.length,
       fetchImpl: recoveringFetch,
@@ -491,10 +491,10 @@ function testSa4BuildScriptParityAndPermissions(): void {
   // Source pins: release build + upload scripts never point at old private repo or deterministic secret.
   const buildSrc = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'build-update-patch.cjs'), 'utf8');
   const uploadSrc = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'upload-github-release.cjs'), 'utf8');
-  assert.ok(buildSrc.includes('8489mx/zsupdates'), 'build-update-patch must target 8489mx/zsupdates');
+  assert.ok(buildSrc.includes('8489mz/zsupdates'), 'build-update-patch must target 8489mz/zsupdates');
   assert.ok(!buildSrc.includes('8489mx/zs/'), 'build-update-patch must not target old 8489mx/zs/');
   assert.ok(!buildSrc.includes('ZS_SECRET_KEY_'), 'build-update-patch must not derive deterministic passcodes');
-  assert.ok(uploadSrc.includes('8489mx/zsupdates'), 'upload-github-release must default to 8489mx/zsupdates');
+  assert.ok(uploadSrc.includes('8489mz/zsupdates'), 'upload-github-release must default to 8489mz/zsupdates');
   assert.ok(!uploadSrc.includes("'8489mx/zs'"), 'upload-github-release must not default to 8489mx/zs');
 
   // Protected Program Files path detection + Arabic Administrator guidance.
@@ -512,7 +512,7 @@ function testPowerShellScriptsSyntaxOnWindows(): void {
   ];
   for (const scriptPath of scripts) {
     const content = fs.readFileSync(scriptPath, 'utf8');
-    assert.match(content, /8489mx\/zsupdates/, `${path.basename(scriptPath)} must pin 8489mx/zsupdates`);
+    assert.match(content, /8489mz\/zsupdates/, `${path.basename(scriptPath)} must pin 8489mz/zsupdates`);
     assert.doesNotMatch(content, /8489mx\/zs\//, `${path.basename(scriptPath)} must not reference 8489mx/zs/`);
     assert.match(content, /ContentLength/, `${path.basename(scriptPath)} must verify Content-Length`);
     assert.match(content, /System\.IO\.Compression\.ZipFile/, `${path.basename(scriptPath)} must pre-check Zip Slip`);
@@ -653,6 +653,118 @@ function testPowerShellScriptsSyntaxOnWindows(): void {
   }
 }
 
+async function testManifestPublishingToUpdatesRepo(): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const uploader = require(path.join(REPO_ROOT, 'scripts', 'upload-github-release.cjs')) as {
+    publishManifestFilesToUpdatesRepo: (
+      version: string,
+      opts: { token: string; repo: string; rootDir: string; apiBaseUrl: string; branch?: string },
+    ) => Promise<{ versionRes: { created: boolean }; latestRes: { created: boolean } }>;
+  };
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-manifest-pub-'));
+  const releasesDir = path.join(tmpRoot, 'releases');
+  fs.mkdirSync(releasesDir, { recursive: true });
+
+  const validSha = 'c'.repeat(64);
+  const validManifest = {
+    version: '1.9.9',
+    changelog: 'Test OTA manifest publish',
+    patchUrl: 'https://github.com/8489mz/zsupdates/releases/download/v1.9.9/Z-ERP-Patch-v1.9.9.zip',
+    sha256: validSha,
+    requiresPasscode: false,
+  };
+  fs.writeFileSync(path.join(releasesDir, 'manifest-1.9.9.json'), JSON.stringify(validManifest, null, 2), 'utf8');
+  fs.writeFileSync(path.join(releasesDir, 'manifest-latest.json'), JSON.stringify(validManifest, null, 2), 'utf8');
+
+  const storedFiles = new Map<string, { sha: string; content: string }>();
+  storedFiles.set('releases/manifest-latest.json', {
+    sha: 'oldsha123',
+    content: Buffer.from('{"version":"1.9.8"}', 'utf8').toString('base64'),
+  });
+  const putCalls: Array<{ path: string; sha?: string; decoded: string }> = [];
+
+  const stubServer = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const prefix = '/repos/8489mz/zsupdates/contents/';
+    const remotePath = reqUrl.pathname.startsWith(prefix) ? reqUrl.pathname.slice(prefix.length) : '';
+    if (req.method === 'GET') {
+      const existing = storedFiles.get(remotePath);
+      if (!existing) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ message: 'Not Found' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ sha: existing.sha, content: existing.content }));
+      return;
+    }
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+      });
+      req.on('end', () => {
+        const parsed = JSON.parse(body) as { content: string; sha?: string };
+        const existed = storedFiles.has(remotePath);
+        const decoded = Buffer.from(parsed.content, 'base64').toString('utf8');
+        putCalls.push({ path: remotePath, sha: parsed.sha, decoded });
+        storedFiles.set(remotePath, { sha: 'newsha999', content: parsed.content });
+        res.writeHead(existed ? 200 : 201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ content: { sha: 'newsha999' } }));
+      });
+      return;
+    }
+    res.writeHead(405);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => stubServer.listen(0, '127.0.0.1', () => resolve()));
+  const addr = stubServer.address() as { port: number };
+  const apiBaseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const published = await uploader.publishManifestFilesToUpdatesRepo('1.9.9', {
+      token: 'test-token',
+      repo: '8489mz/zsupdates',
+      rootDir: tmpRoot,
+      apiBaseUrl,
+    });
+    assert.equal(published.versionRes.created, true, 'new version manifest must be created (HTTP 201)');
+    assert.equal(
+      published.latestRes.created,
+      false,
+      'existing manifest-latest.json must be updated with sha (HTTP 200)',
+    );
+    assert.equal(putCalls.length, 2);
+    assert.equal(putCalls[0].path, 'releases/manifest-1.9.9.json');
+    assert.equal(putCalls[0].sha, undefined);
+    assert.equal(putCalls[1].path, 'releases/manifest-latest.json');
+    assert.equal(putCalls[1].sha, 'oldsha123');
+    assert.equal(JSON.parse(putCalls[1].decoded).sha256, validSha);
+
+    // Refuse publishing any manifest carrying a plaintext passcode
+    fs.writeFileSync(
+      path.join(releasesDir, 'manifest-latest.json'),
+      JSON.stringify({ ...validManifest, passcode: 'LEAKED-CODE' }),
+      'utf8',
+    );
+    await assert.rejects(
+      () =>
+        uploader.publishManifestFilesToUpdatesRepo('1.9.9', {
+          token: 'test-token',
+          repo: '8489mz/zsupdates',
+          rootDir: tmpRoot,
+          apiBaseUrl,
+        }),
+      /plaintext passcode/i,
+    );
+  } finally {
+    await new Promise<void>((resolve) => stubServer.close(() => resolve()));
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+}
+
 async function main(): Promise<void> {
   await testFullSuccessWithDownloadRetry();
   await testSha256MismatchPreservesOldVersion();
@@ -661,6 +773,7 @@ async function main(): Promise<void> {
   await testRollbackOnMigrationFailure();
   await testZipSlipRejectedBeforeExtract();
   testSa4BuildScriptParityAndPermissions();
+  await testManifestPublishingToUpdatesRepo();
   testPowerShellScriptsSyntaxOnWindows();
   console.log('offline-releases-updater.spec: ok');
 }

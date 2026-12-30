@@ -520,7 +520,7 @@ $pending = Get-Content -LiteralPath $pendingFile -Raw -Encoding utf8 | ConvertFr
 $version        = [string]$pending.version
 $patchUrl       = ''
 $localPatchPath = ''
-$updateRepo     = '8489mx/zsupdates'
+$updateRepo     = '8489mz/zsupdates'
 $dataDirFromEnv = ''
 $previousBackendPid = 0
 $expectedSizeBytes  = [int64]0
@@ -644,7 +644,7 @@ if ([string]::IsNullOrWhiteSpace($patchUrl) -and [string]::IsNullOrWhiteSpace($l
   Abort-BeforeApply -Message 'No patch URL or local patch source was supplied' -Stage 'checking' -ErrorCode 'UPDATE_REGISTRY_INVALID'
 }
 
-# SA4 Registry pinning: expectedSha256 (64 lowercase hex) and approved channel URL (8489mx/zsupdates).
+# SA4 Registry pinning: expectedSha256 (64 lowercase hex) and approved channel URL (8489mz/zsupdates).
 $expectedSha256 = ''
 if ($pending.PSObject.Properties['expectedSha256'] -and $pending.expectedSha256) {
   $expectedSha256 = (([string]$pending.expectedSha256).Trim() -replace '^sha256:', '').Trim().ToLowerInvariant()
@@ -653,8 +653,8 @@ $approvedRepoEscaped = [regex]::Escape($updateRepo)
 $approvedUrlRegex = "^https://github[.]com/$approvedRepoEscaped/releases/download/"
 
 if ([string]::IsNullOrWhiteSpace($localPatchPath)) {
-  if ($updateRepo -eq '8489mx/zsupdates') {
-    $approvedUrlRegex = '^https://github[.]com/8489mx/zsupdates/releases/download/'
+  if ($updateRepo -eq '8489mz/zsupdates') {
+    $approvedUrlRegex = '^https://github[.]com/8489mz/zsupdates/releases/download/'
   }
   if ($patchUrl -notmatch $approvedUrlRegex) {
     Abort-BeforeApply -Message "Patch URL is not on the approved update channel ($updateRepo): $patchUrl" -Stage 'checking' -ErrorCode 'UPDATE_REGISTRY_INVALID'
@@ -720,7 +720,7 @@ if ((-not [string]::IsNullOrWhiteSpace($localPatchPath)) -and (Test-Path -Litera
   Copy-Item -LiteralPath $localPatchPath -Destination $zipPath -Force
   Set-UpdaterStage -Stage 'downloading' -Message "Local patch staged from $localPatchPath" -EventStatus 'completed'
 } else {
-  if ($patchUrl -notmatch '^https://github[.]com/8489mx/zsupdates/releases/download/' -and $patchUrl -notmatch $approvedUrlRegex) {
+  if ($patchUrl -notmatch '^https://github[.]com/8489mz/zsupdates/releases/download/' -and $patchUrl -notmatch $approvedUrlRegex) {
     Abort-BeforeApply -Message 'Patch URL is not on the approved update channel' -Stage 'downloading' -ErrorCode 'UPDATE_REGISTRY_INVALID'
   }
   try {

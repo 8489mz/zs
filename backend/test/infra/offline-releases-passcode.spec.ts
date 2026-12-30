@@ -143,7 +143,7 @@ async function main() {
       passcodeHashBundle: scriptHashBundle,
       requiresFullInstaller: false,
       changelog: 'test',
-      patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v1.1.43/Z-ERP-Patch-v1.1.43.zip',
+      patchUrl: 'https://github.com/8489mz/zsupdates/releases/download/v1.1.43/Z-ERP-Patch-v1.1.43.zip',
       sha256: 'c'.repeat(64),
       sizeBytes: 1024,
       filesCount: 3,
@@ -199,7 +199,7 @@ async function main() {
     // 4. Online OTA update via scrypt-v1 passcode_hash when local release.passcode IS NULL (deadlock fixed!).
     const otaCode = generateReleasePasscode('2.0.1');
     const otaHash = hashReleasePasscode(otaCode);
-    const otaUrl = 'https://github.com/8489mx/zsupdates/releases/download/v2.0.1/Z-ERP-Patch-v2.0.1.zip';
+    const otaUrl = 'https://github.com/8489mz/zsupdates/releases/download/v2.0.1/Z-ERP-Patch-v2.0.1.zip';
     await db
       .insertInto('offline_releases')
       .values({
@@ -241,7 +241,7 @@ async function main() {
     assert.equal(appliedHashed.version, '2.0.1');
 
     // 5. Free / urgent hotfix update (requires_passcode = false) succeeds with empty passcode.
-    const freeUrl = 'https://github.com/8489mx/zsupdates/releases/download/v2.0.2/Z-ERP-Patch-v2.0.2.zip';
+    const freeUrl = 'https://github.com/8489mz/zsupdates/releases/download/v2.0.2/Z-ERP-Patch-v2.0.2.zip';
     await db
       .insertInto('offline_releases')
       .values({
@@ -297,7 +297,7 @@ async function main() {
       .values({
         version: '9.9.9',
         changelog: '',
-        patch_url: 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
+        patch_url: 'https://github.com/8489mz/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
         sha256: 'a'.repeat(64),
         is_active: false,
         passcode: storedCode,
@@ -316,7 +316,7 @@ async function main() {
     assert.ok(!('generatedPasscode' in okLegacy));
     const appliedLegacy = await service.applyLocalUpdate({
       version: '9.9.9',
-      patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
+      patchUrl: 'https://github.com/8489mz/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
       changelog: '',
       passcode: storedCode,
     });
@@ -369,7 +369,7 @@ async function main() {
         {
           version: '2.0.5',
           changelog: 'Synced release',
-          patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v2.0.5/Z-ERP-Patch-v2.0.5.zip',
+          patchUrl: 'https://github.com/8489mz/zsupdates/releases/download/v2.0.5/Z-ERP-Patch-v2.0.5.zip',
           sha256: 'f'.repeat(64),
           requiresPasscode: true,
           passcode: scriptCode,

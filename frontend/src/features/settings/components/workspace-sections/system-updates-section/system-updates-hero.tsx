@@ -56,6 +56,10 @@ export function SystemUpdatesHero({ t, currentVersion, dataUpdatedAt, canApplyUp
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
                 <span>{t('settings.workspace_sections.system_updates_section.s5', "القناة: الإصدارات المستقرة للمؤسسات (Enterprise LTS)")}</span>
               </div>
+              <span>•</span>
+              <div className="system-update-hero-meta-item" style={{ color: '#170e5e', fontWeight: 700 }}>
+                <span>مستودع التحديثات المعتمد: 8489mz/zsupdates (SHA-256)</span>
+              </div>
             </div>
           </div>
         </div>
