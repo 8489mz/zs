@@ -242,7 +242,7 @@ export function VanFailedOutboxBanner({
                   </div>
                   <input
                     type="password"
-                    autoComplete="off"
+                    autoComplete="new-password"
                     placeholder="كلمة مرور المشرف"
                     value={supervisorPassword}
                     onChange={(e) => setSupervisorPassword(e.target.value)}

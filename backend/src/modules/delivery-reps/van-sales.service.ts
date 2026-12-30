@@ -139,12 +139,9 @@ export class VanSalesService {
   private get fieldCollection(): FieldCollectionService {
     if (!this.fieldCollectionInstance) {
       this.fieldCollectionInstance = new FieldCollectionService(
-        this.db,
-        this.getCollectionsAndSwaps.bind(this),
-        VanSalesService.inFlightCollectionPromises,
-        VanSalesService.recentCollectionsCache,
-        () => this.recordFieldCollectionInternal.bind(this),
-        () => this.audit,
+        this.db, this.getCollectionsAndSwaps.bind(this),
+        VanSalesService.inFlightCollectionPromises, VanSalesService.recentCollectionsCache,
+        () => this.recordFieldCollectionInternal.bind(this), () => this.audit,
       );
     }
     return this.fieldCollectionInstance;
@@ -590,15 +587,7 @@ export class VanSalesService {
     return this.fieldCollection.recordFieldCollection(repId, tenantId, accountId, payload);
   }
 
-  async resolveQuarantinedDuplicateCollection(
-    repId: number,
-    tenantId: string,
-    accountId: string,
-    payload: Parameters<FieldCollectionService['resolveQuarantinedDuplicateCollection']>[3],
-  ) {
-    return this.fieldCollection.resolveQuarantinedDuplicateCollection(repId, tenantId, accountId, payload);
-  }
-
+  async resolveQuarantinedDuplicateCollection(...args: Parameters<FieldCollectionService['resolveQuarantinedDuplicateCollection']>) { return this.fieldCollection.resolveQuarantinedDuplicateCollection(...args); }
   private async recordFieldCollectionInternal(
     repId: number,
     tenantId: string,
