@@ -69,7 +69,8 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
           max={max}
           value={isNaN(value) ? 0 : value}
           onValueChange={(parsed) => onChange(Math.max(0, parsed))}
-          onFocus={(e) => e.target.select()}
+          data-van-qty-input="true"
+          onFocus={(e) => { if (document.activeElement === e.target) e.target.select(); }}
           style={{
             width: inputWidth,
             height: '100%',

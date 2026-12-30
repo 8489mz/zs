@@ -48,6 +48,13 @@ export function installVanRepKeyboardGuard(doc: Document = document): () => void
   const onFocusIn = (e: Event) => {
     if (!isWriteField(e.target)) return;
     const field = e.target as HTMLElement;
+    // INV-VAN-QTY-FOCUS-NO-LOOP (2026-12-30 live stack overflow):
+    // typed-qty inputs are explicitly one-tap (INV-VAN-TYPED-QTY).
+    // Blurring them here while their onFocus select()s the value
+    // refocuses the input (select() focuses on mobile browsers),
+    // which re-enters this guard synchronously until the stack
+    // blows. Qty steppers opt out via data-van-qty-input.
+    if (field.dataset.vanQtyInput === 'true') return;
     if (field === armedField && Date.now() <= armedUntil) {
       // The double-tap that arms the keyboard must not word-select the
       // value (iOS Cut/Copy bar over the form): collapse to the end.

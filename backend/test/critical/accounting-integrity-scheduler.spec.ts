@@ -162,6 +162,11 @@ async function testSequentialDriftAndErrorAlerting(): Promise<void> {
                   count: 1,
                   samples: [{ scope: 'treasury_subledger_vs_gl:1120', drift: -500 }],
                 },
+                {
+                  code: 'INVENTORY_GL_VALUATION',
+                  count: 1,
+                  samples: [{ stock_value: '1250.50', gl_value: '1000.00' }],
+                },
                 { code: 'JOURNAL_MONEY_VALID', count: 0, samples: [] },
               ],
             };
@@ -210,6 +215,10 @@ async function testSequentialDriftAndErrorAlerting(): Promise<void> {
     assert.ok(alerts[0].message.includes('TREASURY_GL_RECONCILIATION'), 'second failing check included');
     assert.ok(alerts[0].message.includes('حساب 1120'), 'drift account named in alert');
     assert.ok(alerts[0].message.includes('انحراف -500'), 'drift amount named in alert');
+    assert.ok(alerts[0].message.includes('INVENTORY_GL_VALUATION'), 'inventory check included');
+    assert.ok(alerts[0].message.includes('مخزون 1250.5'), 'stock value named in alert');
+    assert.ok(alerts[0].message.includes('دفتري 1000'), 'GL value named in alert');
+    assert.ok(alerts[0].message.includes('فرق 250.5'), 'inventory difference named in alert');
     assert.ok(!alerts[0].message.includes('JOURNAL_MONEY_VALID'), 'passing check (count=0) excluded');
     assert.ok(alerts[0].message.includes('t_b'), 'errored tenant included');
     assert.ok(alerts[0].message.includes('statement timeout'), 'errored tenant reason included');

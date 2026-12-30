@@ -12,6 +12,10 @@ import { runExtendedAccountingIntegrityChecks } from './accounting-integrity-ext
  * report: a read-only audit must never go blind over configuration.
  * INVENTORY_GL_VALUATION keeps its separate 0.05 aggregate slack
  * deliberately (see the check below); it is not a per-line tolerance.
+ * Its stock side sums per-product book-rounded values
+ * (round(qty*cost,2), matching COGS residual absorption) — summing
+ * unrounded values let dozens of products' ±0.005 rounding residues
+ * cross the 0.05 slack with every product reconciling perfectly.
  */
 async function integrityTolerance(db: Kysely<Database>, tenantId: string): Promise<number> {
   let digits: MoneyDigits = 2;
@@ -194,7 +198,7 @@ export async function inspectAccountingIntegrity(
   await check(
     'INVENTORY_GL_VALUATION',
     sql`WITH stock AS (
-    SELECT coalesce(sum(stock_qty*cost_price),0) AS amount FROM products WHERE products.tenant_id=${tenantId}
+    SELECT coalesce(sum(round(stock_qty*cost_price,2)),0) AS amount FROM products WHERE products.tenant_id=${tenantId}
   ), book AS (SELECT coalesce(sum(l.debit-l.credit),0) AS amount FROM journal_entry_lines l
     JOIN journal_entries j ON j.id=l.journal_entry_id AND j.tenant_id=l.tenant_id
     JOIN accounting_accounts a ON a.id=l.account_id AND a.tenant_id=l.tenant_id

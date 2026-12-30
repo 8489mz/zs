@@ -511,3 +511,4 @@ The shared accounting posting adapter now books inventory-adjustment, damaged-st
 - Foreign supplier transfers move the balance and the ledger row through `applySupplierSubledgerEntry`.
 - The cost center report rounds at book digits and leaves out fiscal year closing and reopen entries.
 - Net profit matches across the financial summary, net profit report, manager dashboard, daily rollups and ledger income statement. A cancelled expense is dropped from its own day by the operational reports and reversed in the books on the cancellation day, so the ledger agrees over ranges holding both days. Pin: `profit-parity-across-reports`.
+- Nightly INVENTORY_GL_VALUATION alert names stock/GL/difference amounts and compares per-product book-rounded stock value (2026-12-30, INV-INVENTORY-GL-ALERT-AMOUNT). Evidence: accounting-integrity-scheduler.spec.ts.

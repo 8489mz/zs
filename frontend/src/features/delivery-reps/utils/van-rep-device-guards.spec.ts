@@ -38,6 +38,21 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('typed-qty input is exempt: one tap keeps focus (INV-VAN-QTY-FOCUS-NO-LOOP)', () => {
+    // Live 2026-12-30 stack overflow: guard blurred the qty focus in
+    // capture, the stepper onFocus then select()ed the blurred input,
+    // select() refocused it, guard blurred again — synchronous loop.
+    // Typed qty (2026-12-28) is explicitly one-tap, so qty inputs
+    // opt out of the double-tap guard.
+    cleanups.push(installVanRepKeyboardGuard());
+    const input = document.createElement('input');
+    input.dataset.vanQtyInput = 'true';
+    input.value = '10';
+    document.body.appendChild(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+  });
+
   it('arming double-tap collapses selection, blocks selectstart, numeric pads pinned (INV-VAN-REP-NUMERIC-PAD-NO-SELECT-BAR)', () => {
     cleanups.push(installVanRepKeyboardGuard());
     const input = document.createElement('input');

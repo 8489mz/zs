@@ -126,7 +126,8 @@ export const CompactStepper = memo(function CompactStepper({
             // attribute alone does not stop typing a bigger number.
             onChange(Math.min(max, Math.max(min, parsed)));
           }}
-          onFocus={(e) => e.target.select()}
+          data-van-qty-input="true"
+          onFocus={(e) => { if (document.activeElement === e.target) e.target.select(); }}
           style={{
             width: inputWidth,
             height: '100%',
