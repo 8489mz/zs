@@ -858,6 +858,8 @@ export function formatSystemErrorDigestHtml(
     affectedTenantsCount: number;
     lastTenantName: string | null;
     fingerprint: string;
+    buildId?: string | null;
+    sampleStack?: string | null;
   }>,
 ): string {
   const lines: string[] = [
@@ -874,6 +876,15 @@ export function formatSystemErrorDigestHtml(
     );
     lines.push(
       `   <code>${escapeHtml(sanitizeTelemetryText(item.errorCode ? `[${item.errorCode}] ${item.sampleMessage}` : item.sampleMessage, 160))}</code>`,
+    );
+    // INV-ERROR-ALERT-VERSION: digest names the client build (and
+    // first stack frame) so old-version repeats are known instantly.
+    const firstFrame = String(item.sampleStack || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.startsWith('at '));
+    lines.push(
+      `   النسخة: <code>${escapeHtml(item.buildId || 'unknown')}</code>${firstFrame ? ` | <code>${escapeHtml(sanitizeTelemetryText(firstFrame, 120))}</code>` : ''}`,
     );
   }
 

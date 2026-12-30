@@ -53,6 +53,30 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('non-exempt focus-select input cannot loop the guard (INV-VAN-GUARD-REENTRY-NO-LOOP)', () => {
+    cleanups.push(installVanRepKeyboardGuard());
+    const input = document.createElement('input');
+    input.value = '10';
+    document.body.appendChild(input);
+    const blurSpy = vi.spyOn(input, 'blur');
+    let depth = 0;
+    // Worst future input: its onFocus select()s, select() refocuses
+    // the blurred field, focusin re-enters the guard synchronously.
+    // jsdom focus() inside a focus handler is a no-op, so re-dispatch
+    // focusin to model the mobile-browser refocus chain.
+    input.addEventListener('focusin', () => {
+      input.select();
+      if (depth < 20) {
+        depth += 1;
+        input.dispatchEvent(new Event('focusin', { bubbles: true }));
+      }
+    });
+    expect(() => input.focus()).not.toThrow();
+    expect(depth).toBe(20);
+    // Guard blurs at most twice, then stops feeding the loop.
+    expect(blurSpy.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it('arming double-tap collapses selection, blocks selectstart, numeric pads pinned (INV-VAN-REP-NUMERIC-PAD-NO-SELECT-BAR)', () => {
     cleanups.push(installVanRepKeyboardGuard());
     const input = document.createElement('input');

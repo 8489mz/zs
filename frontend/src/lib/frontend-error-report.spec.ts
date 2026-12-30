@@ -24,6 +24,7 @@ describe('buildFrontendErrorPayload', () => {
     expect(payload.type).toBe('lazy-route-load');
     expect(payload.chunkUrl).toContain('VanSalesMobilePage');
     expect(payload.buildId).toBeTruthy();
+    expect(payload.appVersion).toBeTruthy();
   });
 
   it('keeps a small report intact and attaches sanitized breadcrumbs', () => {

@@ -29,6 +29,10 @@ export function installVanRepKeyboardGuard(doc: Document = document): () => void
   let lastTapField: HTMLElement | null = null;
   let armedField: HTMLElement | null = null;
   let armedUntil = 0;
+  let blurring = false;
+  let blurStreakField: HTMLElement | null = null;
+  let blurStreak = 0;
+  let blurStreakAt = 0;
 
   const onPointerDown = (e: Event) => {
     const field = isWriteField(e.target) ? (e.target as HTMLElement) : null;
@@ -46,7 +50,20 @@ export function installVanRepKeyboardGuard(doc: Document = document): () => void
   };
 
   const onFocusIn = (e: Event) => {
+    // INV-VAN-GUARD-REENTRY-NO-LOOP: a focus handler that select()s /
+    // refocuses its own field re-enters this guard synchronously in
+    // the same stack as our blur(). The re-entrancy flag + streak
+    // cap below stop feeding that loop — the exotic field simply
+    // keeps focus once instead of looping until Maximum call stack.
+    // Qty exemption below stays the primary fix.
     if (!isWriteField(e.target)) return;
+    // Two guard blurs of the same field inside 100ms is already a
+    // refocus loop (a human double-tap arms instead); stop blurring
+    // so the stack unwinds. Separate user taps are separate tasks
+    // and never reach the streak cap.
+    if (blurring && e.target === blurStreakField && blurStreak >= 2 && Date.now() - blurStreakAt <= 100) {
+      return;
+    }
     const field = e.target as HTMLElement;
     // INV-VAN-QTY-FOCUS-NO-LOOP (2026-12-30 live stack overflow):
     // typed-qty inputs are explicitly one-tap (INV-VAN-TYPED-QTY).
@@ -66,7 +83,20 @@ export function installVanRepKeyboardGuard(doc: Document = document): () => void
       return;
     }
     // Single tap / autofocus / programmatic focus: no keyboard.
-    field.blur();
+    blurring = true;
+    if (field === blurStreakField && Date.now() - blurStreakAt <= 100) blurStreak += 1;
+    else {
+      blurStreakField = field;
+      blurStreak = 1;
+    }
+    blurStreakAt = Date.now();
+    try {
+      field.blur();
+    } finally {
+      queueMicrotask(() => {
+        blurring = false;
+      });
+    }
   };
 
   const onSelectStart = (e: Event) => {

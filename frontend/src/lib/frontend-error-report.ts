@@ -47,6 +47,7 @@ export interface FrontendErrorPayload {
   message: string;
   type: string;
   buildId: string;
+  appVersion: string;
   url: string;
   route: string;
   platform: 'electron' | 'android' | 'pwa' | 'web';
@@ -136,6 +137,10 @@ export function buildFrontendErrorPayload(report: FrontendErrorReport): Frontend
     message: trim(report.message, 500) || 'Unknown frontend error',
     type: trim(report.type, 100) || 'frontend-error',
     buildId: trim(buildId, 100) || 'dev',
+    // INV-ERROR-ALERT-VERSION: the alert must say which app version
+    // the client was running, so an old open page is told apart from
+    // a fresh break instantly.
+    appVersion: trim(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '', 40) || 'unknown',
     url: trim(sanitizeUrlWithoutSecrets(rawUrl), 500) || '',
     route: resolveCurrentRoute(report.route),
     platform: detectClientPlatform(),
