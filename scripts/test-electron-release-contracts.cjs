@@ -167,6 +167,61 @@ test('Electron build config and Vite desktop mode preserve relative paths and un
   assert.ok(/chromiumWin\.destroy\(\)/.test(silentPrint), 'print-html-silent must destroy its hidden print window');
 });
 
+test('OTA update patch staging excludes non-runtime debug files and Cloud-SaaS-only media', () => {
+  const os = require('node:os');
+  const {
+    shouldIncludeBackendPatchFile,
+    shouldIncludeFrontendPatchFile,
+  } = require('./build-update-patch.cjs');
+
+  const beRoot = path.join(ROOT, 'backend', 'dist');
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, beRoot), true);
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, path.join(beRoot, 'main.js')), true);
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, path.join(beRoot, 'database', 'migrations', '001.js')), true);
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, path.join(beRoot, 'main.js.map')), false);
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, path.join(beRoot, 'app.module.d.ts')), false);
+  assert.equal(shouldIncludeBackendPatchFile(beRoot, path.join(beRoot, 'app.module.d.ts.map')), false);
+
+  const feRoot = path.join(ROOT, 'frontend', 'dist');
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, feRoot), true);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'index.html')), true);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'assets', 'chunks', 'pos.js')), true);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'assets', 'products', 'p-shirt.webp')), true);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'logo_cropped.png')), true);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'assets', 'aistudio')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'assets', 'aistudio', 'demo.mp4')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'downloads', 'setup.exe')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'test-samples', 'sample.xlsx')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'test-knockout.html')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'Z-POS-Lite.apk')), false);
+  assert.equal(shouldIncludeFrontendPatchFile(feRoot, path.join(feRoot, 'assets', 'app.js.map')), false);
+
+  // Verify real fs.cpSync integration skips excluded directories and keeps runtime files
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-slim-patch-'));
+  try {
+    const srcFe = path.join(tmpDir, 'src-fe');
+    const dstFe = path.join(tmpDir, 'dst-fe');
+    fs.mkdirSync(path.join(srcFe, 'assets', 'aistudio'), { recursive: true });
+    fs.mkdirSync(path.join(srcFe, 'assets', 'chunks'), { recursive: true });
+    fs.writeFileSync(path.join(srcFe, 'index.html'), '<html></html>', 'utf8');
+    fs.writeFileSync(path.join(srcFe, 'Z-POS-Lite.apk'), 'apk', 'utf8');
+    fs.writeFileSync(path.join(srcFe, 'assets', 'aistudio', 'heavy.mp4'), 'video', 'utf8');
+    fs.writeFileSync(path.join(srcFe, 'assets', 'chunks', 'app.js'), 'console.log(1)', 'utf8');
+
+    fs.cpSync(srcFe, dstFe, {
+      recursive: true,
+      filter: (srcPath) => shouldIncludeFrontendPatchFile(srcFe, srcPath),
+    });
+
+    assert.equal(fs.existsSync(path.join(dstFe, 'index.html')), true);
+    assert.equal(fs.existsSync(path.join(dstFe, 'assets', 'chunks', 'app.js')), true);
+    assert.equal(fs.existsSync(path.join(dstFe, 'assets', 'aistudio')), false);
+    assert.equal(fs.existsSync(path.join(dstFe, 'Z-POS-Lite.apk')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 if (process.env.ZS_VERIFY_ELECTRON_RUNTIME === '1') {
   test('Bundled portable runtime executables are present when ZS_VERIFY_ELECTRON_RUNTIME=1', () => {
     const runtimeDir = path.join(ROOT, 'portable/runtime');
