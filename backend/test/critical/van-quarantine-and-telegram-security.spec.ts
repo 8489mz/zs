@@ -278,7 +278,106 @@ async function testQuarantineAlertDedupAndFailSoft(): Promise<void> {
   assert.deepEqual(ctrlRes1, { ok: true, notified: true, deduplicated: false });
   assert.deepEqual(ctrlRes2, { ok: true, notified: false, deduplicated: true });
 
-  console.log('  VanOfflineQuarantineAlertService dedup + fail-soft + controller auth passed');
+  // 5) Server-side persistence of quarantined_open rows for admin visibility
+  //    (inserts on first report, updates on retry, never overwrites resolved rows)
+  const storedRows = new Map<string, Record<string, unknown>>();
+  const fakeDb = {
+    selectFrom: () => {
+      const filters: Record<string, unknown> = {};
+      const chain = {
+        select: () => chain,
+        where: (col: string, _op: string, val: unknown) => {
+          filters[col] = val;
+          return chain;
+        },
+        executeTakeFirst: async () => storedRows.get(`${filters.tenant_id}::${filters.client_tx_id}`),
+      };
+      return chain;
+    },
+    insertInto: () => ({
+      values: (val: Record<string, unknown>) => ({
+        onConflict: () => ({
+          execute: async () => {
+            const k = `${val.tenant_id}::${val.client_tx_id}`;
+            if (!storedRows.has(k)) storedRows.set(k, { id: storedRows.size + 1, ...val });
+          },
+        }),
+      }),
+    }),
+    updateTable: () => ({
+      set: (patch: Record<string, unknown>) => {
+        const filters: Record<string, unknown> = {};
+        const chain = {
+          where: (col: string, _op: string, val: unknown) => {
+            filters[col] = val;
+            return chain;
+          },
+          execute: async () => {
+            for (const [k, row] of storedRows.entries()) {
+              if (row.tenant_id === filters.tenant_id && row.id === filters.id) {
+                storedRows.set(k, { ...row, ...patch });
+              }
+            }
+          },
+        };
+        return chain;
+      },
+    }),
+  };
+  const persistedService = new VanOfflineQuarantineAlertService(fakeTelegram, fakeDb as never);
+  await persistedService.reportQuarantine(
+    { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
+    {
+      clientTxId: 'van_col_stuck_1',
+      operationType: 'collection',
+      docNo: 'COL-261229-OFF-0021',
+      errorMessage: 'يوجد تحصيل مسجل بالفعل',
+      customerId: 2925,
+      amount: 650,
+    },
+    { now: t0 },
+  );
+  const firstStored = storedRows.get('tenant-vis::van_col_stuck_1');
+  assert.ok(firstStored, 'quarantined_open row must be persisted for admin visibility');
+  assert.equal(firstStored.status, 'quarantined_open');
+  assert.equal(firstStored.customer_id, 2925);
+  assert.equal(firstStored.amount, 650);
+
+  // Repeat report even within Telegram dedup window refreshes open row metadata
+  await persistedService.reportQuarantine(
+    { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
+    {
+      clientTxId: 'van_col_stuck_1',
+      operationType: 'collection',
+      docNo: 'COL-261229-OFF-0021',
+      errorMessage: 'سبب محدث',
+      customerId: 2925,
+      amount: 650,
+    },
+    { now: t0 + 1000 },
+  );
+  assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.reason, 'سبب محدث');
+
+  // Once resolved (pending_admin_review), a stale retry report must NOT downgrade it
+  storedRows.set('tenant-vis::van_col_stuck_1', {
+    ...storedRows.get('tenant-vis::van_col_stuck_1')!,
+    status: 'pending_admin_review',
+    reason: 'قرار المندوب',
+  });
+  await persistedService.reportQuarantine(
+    { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
+    {
+      clientTxId: 'van_col_stuck_1',
+      operationType: 'collection',
+      docNo: 'COL-261229-OFF-0021',
+      errorMessage: 'محاولة قديمة',
+    },
+    { now: t0 + 2000 },
+  );
+  assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.status, 'pending_admin_review');
+  assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.reason, 'قرار المندوب');
+
+  console.log('  VanOfflineQuarantineAlertService dedup + fail-soft + controller auth + open persistence passed');
 }
 
 async function main(): Promise<void> {

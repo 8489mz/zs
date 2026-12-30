@@ -327,7 +327,21 @@ export class FieldCollectionService {
 
       // 5. Execute internal collection — through the facade method (see
       // ctor): a spec mock on the facade instance must intercept this call.
-      return await this.getRecordFieldCollectionInternal()(repId, tenantId, accountId, payload);
+      const res = await this.getRecordFieldCollectionInternal()(repId, tenantId, accountId, payload);
+      if (payload.clientTxId && payload.offlineCreatedAt) {
+        try {
+          await this.anyDb
+            .updateTable('van_quarantine_resolutions')
+            .set({ status: 'synced_recovered', matched_receipt_no: res?.receiptNo || null })
+            .where('tenant_id', '=', tenantId)
+            .where('client_tx_id', '=', payload.clientTxId)
+            .where('status', '=', 'quarantined_open')
+            .execute();
+        } catch {
+          // Non-blocking cleanup for minimal test schemas.
+        }
+      }
+      return res;
     })();
 
     if (txKey) this.inFlightCollectionPromises.set(txKey, colPromise);
@@ -416,12 +430,14 @@ export class FieldCollectionService {
     const mode = payload.mode === 'post_second' ? 'post_second' : 'close_duplicate';
     const channel = resolveFieldCollectionChannel(payload.paymentMethod as never);
 
-    // Idempotent replay: a prior resolution returns its receipt.
+    // Idempotent replay: a prior resolved decision returns its receipt
+    // (an open quarantine report is NOT a completed resolution).
     const prior = await this.anyDb
       .selectFrom('van_quarantine_resolutions')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .where('client_tx_id', '=', clientTxId)
+      .where('status', '!=', 'quarantined_open')
       .executeTakeFirst()
       .catch(() => null);
     if (prior) {
@@ -577,27 +593,55 @@ export class FieldCollectionService {
   ): Promise<void> {
     const db = outcome.trx ?? this.anyDb;
     try {
-      await db
-        .insertInto('van_quarantine_resolutions')
-        .values({
-          tenant_id: tenantId,
-          account_id: accountId,
-          client_tx_id: payload.clientTxId,
-          offline_doc_no: payload.offlineDocNo || null,
-          rep_id: repId,
-          customer_id: payload.customerId,
-          amount: payload.amount,
-          payment_channel: outcome.channel,
-          resolution: outcome.resolution,
-          matched_payment_id: outcome.matchedPaymentId,
-          matched_receipt_no: outcome.matchedReceiptNo,
-          reason: outcome.reason,
-          authorized_by_id: outcome.authorized.authorizedById ?? null,
-          authorized_by_name: outcome.authorized.authorizedByName,
-          status: 'pending_admin_review',
-        })
-        .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
-        .execute();
+      const existingOpen = await db
+        .selectFrom('van_quarantine_resolutions')
+        .select(['id', 'status'])
+        .where('tenant_id', '=', tenantId)
+        .where('client_tx_id', '=', payload.clientTxId)
+        .executeTakeFirst();
+      if (existingOpen && existingOpen.status === 'quarantined_open') {
+        await db
+          .updateTable('van_quarantine_resolutions')
+          .set({
+            offline_doc_no: payload.offlineDocNo || null,
+            rep_id: repId,
+            customer_id: payload.customerId,
+            amount: payload.amount,
+            payment_channel: outcome.channel,
+            resolution: outcome.resolution,
+            matched_payment_id: outcome.matchedPaymentId,
+            matched_receipt_no: outcome.matchedReceiptNo,
+            reason: outcome.reason,
+            authorized_by_id: outcome.authorized.authorizedById ?? null,
+            authorized_by_name: outcome.authorized.authorizedByName,
+            status: 'pending_admin_review',
+          })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', existingOpen.id)
+          .execute();
+      } else {
+        await db
+          .insertInto('van_quarantine_resolutions')
+          .values({
+            tenant_id: tenantId,
+            account_id: accountId,
+            client_tx_id: payload.clientTxId,
+            offline_doc_no: payload.offlineDocNo || null,
+            rep_id: repId,
+            customer_id: payload.customerId,
+            amount: payload.amount,
+            payment_channel: outcome.channel,
+            resolution: outcome.resolution,
+            matched_payment_id: outcome.matchedPaymentId,
+            matched_receipt_no: outcome.matchedReceiptNo,
+            reason: outcome.reason,
+            authorized_by_id: outcome.authorized.authorizedById ?? null,
+            authorized_by_name: outcome.authorized.authorizedByName,
+            status: 'pending_admin_review',
+          })
+          .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
+          .execute();
+      }
     } catch (err: any) {
       if (err?.code === '23505') {
         throw new AppError(
@@ -627,9 +671,9 @@ export class FieldCollectionService {
     }
   }
 
-  /** Admin review queue: rep declarations awaiting decision. */
+  /** Admin review queue: live quarantined items on rep phones + rep declarations awaiting decision. */
   async listQuarantineResolutions(tenantId: string, status?: string) {
-    const rows = await this.anyDb
+    let query = this.anyDb
       .selectFrom('van_quarantine_resolutions as qr')
       .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 'qr.customer_id').onRef('c.tenant_id', '=', 'qr.tenant_id'),
@@ -654,8 +698,13 @@ export class FieldCollectionService {
         'qr.status',
         'qr.created_at as createdAt',
       ])
-      .where('qr.tenant_id', '=', tenantId)
-      .where('qr.status', '=', status || 'pending_admin_review')
+      .where('qr.tenant_id', '=', tenantId);
+    if (status) {
+      query = query.where('qr.status', '=', status);
+    } else {
+      query = query.where('qr.status', 'in', ['quarantined_open', 'pending_admin_review']);
+    }
+    const rows = await query
       .orderBy('qr.id', 'desc')
       .execute()
       .catch(() => []);

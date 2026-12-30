@@ -1,10 +1,14 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Kysely } from '../../../database/kysely';
+import { KYSELY_DB } from '../../../database/database.constants';
+import { Database } from '../../../database/database.types';
 import { TelegramAlertsService } from '../../../core/alerts/telegram-alerts.service';
 import { escapeHtml } from '../../../common/utils/escape-html';
 import type { ReportOfflineQuarantineDto } from '../dto/van-driver-field.dto';
 
 export interface QuarantineDriverIdentity {
   tenantId: string;
+  accountId?: string;
   repId: number;
   name?: string;
 }
@@ -34,7 +38,73 @@ export class VanOfflineQuarantineAlertService {
   private readonly logger = new Logger(VanOfflineQuarantineAlertService.name);
   private readonly sentAtByKey = new Map<string, number>();
 
-  constructor(@Optional() private readonly telegramAlerts?: TelegramAlertsService) {}
+  constructor(
+    @Optional() private readonly telegramAlerts?: TelegramAlertsService,
+    @Optional() @Inject(KYSELY_DB) private readonly db?: Kysely<Database>,
+  ) {}
+
+  private async persistOpenQuarantineRow(
+    driver: QuarantineDriverIdentity,
+    dto: ReportOfflineQuarantineDto,
+    rawReason: string,
+  ): Promise<void> {
+    if (!this.db) return;
+    const anyDb = this.db as any;
+    const tenantId = String(driver.tenantId || '').trim();
+    const clientTxId = String(dto.clientTxId || '').trim();
+    if (!tenantId || !clientTxId) return;
+    try {
+      const existing = await anyDb
+        .selectFrom('van_quarantine_resolutions')
+        .select(['id', 'status'])
+        .where('tenant_id', '=', tenantId)
+        .where('client_tx_id', '=', clientTxId)
+        .executeTakeFirst();
+      const amountNum = Number(dto.amount);
+      const safeAmount = Number.isFinite(amountNum) && amountNum >= 0 ? amountNum : 0;
+      const customerId = dto.customerId && Number(dto.customerId) > 0 ? Number(dto.customerId) : null;
+      if (existing) {
+        if (existing.status === 'quarantined_open') {
+          await anyDb
+            .updateTable('van_quarantine_resolutions')
+            .set({
+              reason: rawReason,
+              offline_doc_no: dto.docNo ? String(dto.docNo).trim().slice(0, 128) : null,
+              amount: safeAmount,
+              customer_id: customerId,
+              created_at: new Date(),
+            })
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', existing.id)
+            .execute();
+        }
+        return;
+      }
+      await anyDb
+        .insertInto('van_quarantine_resolutions')
+        .values({
+          tenant_id: tenantId,
+          account_id: driver.accountId || null,
+          client_tx_id: clientTxId,
+          offline_doc_no: dto.docNo ? String(dto.docNo).trim().slice(0, 128) : null,
+          rep_id: driver.repId,
+          customer_id: customerId,
+          amount: safeAmount,
+          payment_channel: dto.operationType,
+          resolution: 'quarantined_open',
+          matched_payment_id: null,
+          matched_receipt_no: null,
+          reason: rawReason,
+          authorized_by_id: null,
+          authorized_by_name: driver.name ? String(driver.name).trim().slice(0, 120) : null,
+          status: 'quarantined_open',
+        })
+        .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
+        .execute();
+    } catch {
+      // Non-blocking: admin visibility persistence must never fail the alert path.
+    }
+  }
 
   private pruneCache(now: number, dedupTtlMs: number): void {
     for (const [key, ts] of this.sentAtByKey.entries()) {
@@ -60,6 +130,11 @@ export class VanOfflineQuarantineAlertService {
     const clientTxId = String(dto.clientTxId || '').trim();
     const dedupKey = `${tenantId}::${clientTxId}`;
 
+    const rawReason = String(dto.errorMessage || 'تعذر ترحيل العملية الأوفلاين')
+      .trim()
+      .slice(0, 240);
+    await this.persistOpenQuarantineRow(driver, dto, rawReason);
+
     const lastSentAt = this.sentAtByKey.get(dedupKey);
     if (lastSentAt !== undefined && now - lastSentAt < dedupTtlMs) {
       return { ok: true, notified: false, deduplicated: true };
@@ -69,9 +144,6 @@ export class VanOfflineQuarantineAlertService {
     this.sentAtByKey.set(dedupKey, now);
 
     const opLabel = OPERATION_LABELS[dto.operationType] || dto.operationType;
-    const rawReason = String(dto.errorMessage || 'تعذر ترحيل العملية الأوفلاين')
-      .trim()
-      .slice(0, 240);
     const safeReason = escapeHtml(rawReason);
     const safeDocNo = dto.docNo ? escapeHtml(String(dto.docNo).trim().slice(0, 128)) : '';
     const safeRepName = escapeHtml(

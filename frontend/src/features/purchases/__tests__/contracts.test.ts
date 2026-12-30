@@ -168,9 +168,12 @@ describe('Purchase Contracts - buildPurchasePayload', () => {
     expect(update.supplierInvoiceNo).toBe('SUP-100');
   });
 
-  test('header schema gates credit without a number and unconfirmed cash without one', () => {
+  test('header schema allows credit and cash without a number only when explicitly confirmed', () => {
     const base = { supplierId: '1', discount: 0, freight: 0, branchId: '', locationId: '', note: '' };
     expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'credit', supplierInvoiceNo: '' }).success).toBe(false);
+    expect(
+      purchaseHeaderSchema.safeParse({ ...base, paymentType: 'credit', supplierInvoiceNo: '', confirmedNoSupplierInvoiceNo: true }).success,
+    ).toBe(true);
     expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'credit', supplierInvoiceNo: 'SUP-1' }).success).toBe(true);
     expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'cash', supplierInvoiceNo: '' }).success).toBe(false);
     expect(

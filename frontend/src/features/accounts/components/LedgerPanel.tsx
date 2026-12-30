@@ -283,6 +283,42 @@ export function LedgerPanel({
           <div className="stat-card"><span>{t('accounts.ledger_panel.s6', "آخر رصيد")}</span><strong>{formatCurrency(summary?.lastBalance || 0)}</strong></div>
         </div>
       ) : null}
+      {selectedOption && ledgerKind === 'customer' ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginTop: '8px',
+            marginBottom: '8px',
+            padding: '8px 12px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            borderRadius: '8px',
+            fontSize: '12px',
+            color: '#475569',
+          }}
+        >
+          <span>يعرض كشف الحساب الحركات الآجلة والتحصيلات فقط؛ للاطلاع على فواتير العميل النقدية والآجلة كاملة اضغط الزر المقابل.</span>
+          <a
+            href={`/sales?search=${encodeURIComponent(selectedOption.name)}`}
+            style={{
+              backgroundColor: '#170e5e',
+              color: '#ffffff',
+              borderRadius: '7px',
+              padding: '5px 12px',
+              fontSize: '12px',
+              fontWeight: 700,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            عرض كل فواتير العميل (نقدي وآجل)
+          </a>
+        </div>
+      ) : null}
       <DataTable
         ariaLabel={title}
         density="compact"

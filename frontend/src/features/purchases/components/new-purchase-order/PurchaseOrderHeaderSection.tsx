@@ -254,7 +254,7 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
               aria-invalid={Boolean(props.validationErrors.supplierInvoiceNo)}
               type="text"
               maxLength={100}
-              placeholder={props.paymentType === 'credit' ? 'إجباري في الآجل — الرقم كما هو على فاتورة المورد' : 'الرقم كما هو على فاتورة المورد'}
+              placeholder="الرقم كما هو على فاتورة المورد (أو علّم «بدون فاتورة مورد»)"
               value={props.supplierInvoiceNo}
               onChange={(event) => {
                 props.markDocumentDirty();
@@ -263,7 +263,7 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
                 if (event.target.value.trim()) props.setConfirmedNoSupplierInvoiceNo(false);
               }}
             />
-            {props.paymentType === 'cash' && !props.supplierInvoiceNo.trim() ? (
+            {!props.supplierInvoiceNo.trim() ? (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
                 <input
                   type="checkbox"
@@ -274,7 +274,7 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
                     props.setConfirmedNoSupplierInvoiceNo(event.target.checked);
                   }}
                 />
-                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+                <span>هذا الشراء بدون فاتورة مورد (سيُوثّق في المراجعة)</span>
               </label>
             ) : null}
           </Field>

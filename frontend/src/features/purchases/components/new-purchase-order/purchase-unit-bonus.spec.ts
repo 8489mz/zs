@@ -41,7 +41,7 @@ describe('purchase unit + bonus + percent discount', () => {
   // INV-PURCHASE-SAVE-ERROR-IN-FACE: server refusals about the
   // supplier invoice number map onto the field; other refusals do not.
   it('supplier invoice number refusals land on the field, others do not', () => {
-    expect(supplierInvoiceNoFieldError('SUPPLIER_INVOICE_NO_REQUIRED')).toContain('إجباري في الشراء الآجل');
+    expect(supplierInvoiceNoFieldError('SUPPLIER_INVOICE_NO_REQUIRED')).toContain('بدون فاتورة مورد');
     expect(supplierInvoiceNoFieldError('SUPPLIER_INVOICE_NO_CONFIRMATION_REQUIRED')).toContain('بدون فاتورة مورد');
     expect(supplierInvoiceNoFieldError('DUPLICATE_VENDOR_BILL', 'رقم فاتورة المورد مسجل بالفعل لهذا المورد (ZP-1)')).toContain('ZP-1');
     expect(supplierInvoiceNoFieldError('DUPLICATE_VENDOR_BILL')).toContain('مسجل بالفعل');

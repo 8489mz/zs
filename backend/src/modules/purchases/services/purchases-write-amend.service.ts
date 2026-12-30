@@ -268,10 +268,14 @@ export class PurchasesWriteAmendService {
             );
           },
         });
+        const noInvoiceAuditNote =
+          !replacementInvoiceNo && replacement.confirmedNoSupplierInvoiceNo === true
+            ? ` — شراء ${replacement.paymentType === 'credit' ? 'آجل' : 'نقدي'} بدون فاتورة مورد بتأكيد صريح`
+            : '';
         await this.deps.audit.logWithExecutor(
           trx,
           'تصحيح فاتورة شراء (إلغاء وإعادة إصدار)',
-          `تم تصحيح فاتورة شراء #${purchaseId} بإلغائها وإصدار فاتورة جديدة #${result.purchaseId} بواسطة ${auth.username}؛ السبب: ${reason}${legacyNoNumberException ? ' — استثناء فاتورة قديمة بدون رقم فاتورة مورد (نفس المورد ونفس نوع الدفع)' : ''}${!replacementInvoiceNo && replacement.confirmedNoSupplierInvoiceNo === true ? ' — شراء نقدي بدون فاتورة مورد بتأكيد صريح' : ''}`,
+          `تم تصحيح فاتورة شراء #${purchaseId} بإلغائها وإصدار فاتورة جديدة #${result.purchaseId} بواسطة ${auth.username}؛ السبب: ${reason}${legacyNoNumberException ? ' — استثناء فاتورة قديمة بدون رقم فاتورة مورد (نفس المورد ونفس نوع الدفع)' : ''}${noInvoiceAuditNote}`,
           auth,
         );
         return result;

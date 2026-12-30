@@ -126,10 +126,10 @@ export const mapPurchaseProductType = (product: {
  */
 export const supplierInvoiceNoFieldError = (errorCode: string, serverMessage?: string): string | null => {
   if (errorCode === 'SUPPLIER_INVOICE_NO_REQUIRED') {
-    return 'رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.';
+    return 'أدخل رقم فاتورة المورد، أو أكّد أن هذا الشراء الآجل بدون فاتورة مورد.';
   }
   if (errorCode === 'SUPPLIER_INVOICE_NO_CONFIRMATION_REQUIRED') {
-    return 'أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.';
+    return 'أدخل رقم فاتورة المورد، أو أكّد أن هذا الشراء النقدي بدون فاتورة مورد.';
   }
   if (errorCode === 'DUPLICATE_VENDOR_BILL') {
     return serverMessage?.trim() || 'رقم فاتورة المورد مسجل بالفعل لهذا المورد.';

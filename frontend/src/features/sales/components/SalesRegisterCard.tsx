@@ -115,7 +115,7 @@ export function SalesRegisterCard(props: Props) {
         search={search}
         onSearchChange={onSearchChange}
         searchLabel={t('sales.4560db')}
-        searchPlaceholder={SINGLE_STORE_MODE ? t('sales.aba74b') : t('sales.2f0efb')}
+        searchPlaceholder={SINGLE_STORE_MODE ? 'ابحث برقم الفاتورة، العميل، الهاتف، أو المبلغ...' : 'ابحث برقم الفاتورة، العميل، الهاتف، أو المبلغ...'}
         actions={<span className="nav-pill">{activeFilterLabel}</span>}
         meta={(
           <>
