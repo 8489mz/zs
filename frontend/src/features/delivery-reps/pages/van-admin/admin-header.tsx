@@ -3,15 +3,16 @@ import type { Dispatch, SetStateAction } from 'react';
 import { PageHeader } from '@/shared/components/page-header';
 import { Button } from '@/shared/ui/button';
 import { Link } from 'react-router-dom';
-import { BarChartIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
+import { BarChartIcon, ShieldCheckIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import type { VanAdminTabKey } from './van-admin-types';
 
 export interface AdminHeaderProps {
   activeTab: VanAdminTabKey;
   setIsSettingsModalOpen: Dispatch<SetStateAction<boolean>>;
+  onOpenDiscountOtpModal?: () => void;
 }
 
-export function AdminHeader({ activeTab, setIsSettingsModalOpen }: AdminHeaderProps) {
+export function AdminHeader({ activeTab, setIsSettingsModalOpen, onOpenDiscountOtpModal }: AdminHeaderProps) {
   const { t } = useTranslation();
   return (
     <PageHeader
@@ -42,6 +43,26 @@ export function AdminHeader({ activeTab, setIsSettingsModalOpen }: AdminHeaderPr
             <BarChartIcon size={15} color="#170e5e" />
             {t('delivery_reps.van_reports.title', 'تقارير التوزيع والفان')}
           </Link>
+          {onOpenDiscountOtpModal && (
+            <Button
+              variant="primary"
+              onClick={onOpenDiscountOtpModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                backgroundColor: '#170e5e',
+                border: '1px solid #170e5e',
+                color: '#ffffff',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <ShieldCheckIcon size={15} color="#ffffff" />
+              كود خصم (OTP)
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={() => setIsSettingsModalOpen(true)}

@@ -1,4 +1,7 @@
+import type { Kysely, Transaction } from '../../../../database/kysely';
+import type { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
+import { consumeDiscountOtpAtomic } from '../van-discount-approval-otp.service';
 
 /**
  * Smart-discount gate (owner decision 2026-12-24): the supervisor
@@ -30,7 +33,7 @@ export interface SmartDiscountGateContext {
 }
 
 export class VanSmartDiscountGate {
-  approver: { name: string; id: number | null; mode: string } | null = null;
+  approver: { name: string; id: number | null; mode: string; otpId?: number } | null = null;
   used = false;
 
   static async resolve(
@@ -49,6 +52,7 @@ export class VanSmartDiscountGate {
           name: String(approval.supervisorName || 'اعتماد المدير'),
           id: approval.supervisorId != null ? Number(approval.supervisorId) : null,
           mode: String(approval.approvalMode || 'pin'),
+          otpId: approval.otpId != null ? Number(approval.otpId) : undefined,
         };
       }
     } catch {
@@ -65,6 +69,25 @@ export class VanSmartDiscountGate {
     if (!this.approver) return false;
     this.used = true;
     return true;
+  }
+
+  /**
+   * Atomically consumes a one-time discount OTP inside the committing
+   * sale transaction. No-op for PIN/account approvals or when the
+   * sale stayed inside the rep's normal discount cap.
+   */
+  async consumeOtpIfUsed(
+    trx: Kysely<Database> | Transaction<Database>,
+    ctx: { tenantId: string; saleId: number; docNo: string; repId: number },
+  ): Promise<void> {
+    if (!this.used || !this.approver?.otpId) return;
+    await consumeDiscountOtpAtomic(trx, {
+      tenantId: ctx.tenantId,
+      otpId: this.approver.otpId,
+      saleId: ctx.saleId,
+      docNo: ctx.docNo,
+      repId: ctx.repId,
+    });
   }
 
   private async refuse(

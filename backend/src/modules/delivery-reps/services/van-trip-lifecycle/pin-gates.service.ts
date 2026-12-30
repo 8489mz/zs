@@ -7,6 +7,7 @@ import { Database } from '../../../../database/database.types';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { authorizeManagerSecret } from '../../../../common/utils/manager-approval';
+import { verifyActiveDiscountOtp } from '../van-discount-approval-otp.service';
 
 @Injectable()
 export class VanTripPinGatesService {
@@ -52,9 +53,10 @@ export class VanTripPinGatesService {
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): HOW the approval
     // was given. 'pin' carries no user id (the shared PIN belongs to
     // no single user) — callers must record supervisor_id NULL plus
-    // this mode, never fabricate an id; 'account' carries the
-    // approving login's id in supervisorId.
-    approvalMode?: 'pin' | 'account';
+    // this mode, never fabricate an id; 'account' and 'otp' carry the
+    // approving supervisor's id in supervisorId.
+    approvalMode?: 'pin' | 'account' | 'otp';
+    otpId?: number;
   }> {
     const cleanPin = String(pinInput || '').trim();
     if (!cleanPin) {
@@ -81,6 +83,42 @@ export class VanTripPinGatesService {
           repUserId = Number(repUser.id);
         }
       }
+    }
+
+    // One-time 6-digit supervisor discount OTP check (fast-path:
+    // skipped for non-6-digit secrets, fails soft if table is absent).
+    const otpMatch = await verifyActiveDiscountOtp(dbConn, {
+      tenantId,
+      codeInput: cleanPin,
+      repId,
+      repUserId,
+    });
+    if (otpMatch) {
+      if (otpMatch.selfApproval) {
+        await this.vanFraudRadarService.recordSuspicionEvent({
+          tenantId,
+          repId: repId ? Number(repId) : null,
+          eventCode: 'VAN_SUSPICION_SELF_APPROVAL',
+          wasBlocked: true,
+          severity: 'critical',
+          titleAr: 'محاولة اعتماد ذاتي من المندوب لنفسه (خرق فصل المهام Maker-Checker)',
+          detailsAr: 'حاول المندوب استخدام كود موافقة (OTP) أصدره لنفسه في الميدان بدلاً من المشرف.',
+          actorUserId: repUserId,
+        });
+        throw new AppError(
+          'لا يجوز لمندوب المبيعات استخدام كود موافقة أصدره لنفسه طبقاً لمبدأ فصل المهام الرقابي (Maker-Checker)',
+          'MAKER_CHECKER_SELF_APPROVAL',
+          403,
+        );
+      }
+      return {
+        approved: true,
+        supervisorId: otpMatch.supervisorId,
+        supervisorName: otpMatch.supervisorName,
+        supervisorRole: 'supervisor',
+        approvalMode: 'otp',
+        otpId: otpMatch.otpId,
+      };
     }
 
     // The shared rule needs tenant + account scope. Every production

@@ -93,6 +93,7 @@ export const CONTROLLER_FEATURE_MATRIX: Record<string, string> = {
   DeliveryRepsController: 'deliveryReps',
   VanReportsController: 'deliveryReps',
   VanSalesAdminController: 'deliveryReps',
+  VanDiscountOtpController: 'deliveryReps',
   BostaController: 'deliveryReps',
   GccShippingController: 'deliveryReps',
   // Storefront merchant + marketplaces (public storefront is core-base:

@@ -30,6 +30,7 @@ import { AdminHeader } from './van-admin/admin-header';
 import { AdminNavTabs } from './van-admin/admin-nav-tabs';
 import { AdminDrivers } from './van-admin/admin-drivers';
 import { AdminSettingsDialog } from './van-admin/admin-settings-dialog';
+import { VanDiscountOtpDialog } from './van-admin/VanDiscountOtpDialog';
 
 
 export default function VanSalesAdminManagementPage() {
@@ -54,6 +55,7 @@ export default function VanSalesAdminManagementPage() {
 
   // Settlement & Governance Settings State
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isOtpModalOpen, setIsOtpModalOpen] = useState(false);
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level
   // rep discount cap % (default 5).
   const [discountCapDraft, setDiscountCapDraft] = useState<number>(5);
@@ -254,6 +256,7 @@ export default function VanSalesAdminManagementPage() {
       <AdminHeader
         activeTab={activeTab}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
+        onOpenDiscountOtpModal={() => setIsOtpModalOpen(true)}
       />
 
       {/* Navigation Tabs - 2 Premium Balanced Rows (6 tabs each, Zero Font Shift, Zero Flickering) */}
@@ -369,6 +372,15 @@ export default function VanSalesAdminManagementPage() {
           setDiscountCapDraft={setDiscountCapDraft}
           setIsSavingSettings={setIsSavingSettings}
           setIsSettingsModalOpen={setIsSettingsModalOpen}
+        />
+      )}
+
+      {/* One-Time Supervisor Discount Approval Code (OTP) Modal */}
+      {isOtpModalOpen && (
+        <VanDiscountOtpDialog
+          open={isOtpModalOpen}
+          onClose={() => setIsOtpModalOpen(false)}
+          reps={vanDrivers.map((d) => ({ id: d.id, name: d.name }))}
         />
       )}
     </div>

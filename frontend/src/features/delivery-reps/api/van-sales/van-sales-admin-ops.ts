@@ -269,4 +269,52 @@ export const vanAdminOpsApi = {
     return res.location;
   },
   resetCustomerLocation: async (customerId: number) => http<{ok:boolean;reset:boolean}>(`/api/van-sales/admin/customers/${customerId}/location/reset`, { method: 'POST' }),
+
+  listDiscountApprovalOtps: async (limit = 30) =>
+    http<{
+      ok: boolean;
+      items: Array<{
+        id: number;
+        codeHint: string;
+        scope: string;
+        repId: number | null;
+        repName: string | null;
+        reason: string | null;
+        createdByUserId: number;
+        createdByName: string;
+        expiresAt: string;
+        consumedAt: string | null;
+        consumedSaleId: number | null;
+        consumedDocNo: string | null;
+        consumedRepId: number | null;
+        consumedRepName: string | null;
+        revokedAt: string | null;
+        createdAt: string;
+        status: 'active' | 'consumed' | 'revoked' | 'expired';
+      }>;
+    }>(`/api/van-sales/admin/discount-otps?limit=${limit}`),
+
+  generateDiscountApprovalOtp: async (payload: { repId?: number; ttlMinutes?: number; reason?: string }) =>
+    http<{
+      ok: boolean;
+      otp: {
+        id: number;
+        code: string;
+        codeHint: string;
+        repId: number | null;
+        repName: string | null;
+        reason: string | null;
+        ttlMinutes: number;
+        expiresAt: string;
+        createdByName: string;
+      };
+    }>('/api/van-sales/admin/discount-otps', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  revokeDiscountApprovalOtp: async (id: number) =>
+    http<{ ok: boolean; revoked: boolean; alreadyRevoked: boolean }>(`/api/van-sales/admin/discount-otps/${id}/revoke`, {
+      method: 'POST',
+    }),
 };

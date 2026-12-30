@@ -1556,14 +1556,9 @@ export class ExecuteFieldSaleInternalSlice {
       await this.accountingPosting.postSale(trx, createdSaleId, systemAuth);
       await this.accountingPosting.clearPostingFailure(trx, { tenantId, accountId }, 'sale', createdSaleId);
 
-      // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per
-      // field sale, in this same transaction — a rolled-back sale
-      // leaves no audit trace, and a committed sale always has one.
-      // The actor is the selling rep's linked login (resolved before
-      // the transaction above); a rep with no linked login records
-      // created_by null and is named in the details. The
-      // function-check guards harnesses that pass a `{}` audit stub;
-      // in production Nest always injects the real AuditService.
+      // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per field sale in this
+      // same transaction (actor = rep's linked login, else null). Function-check guards stubs.
+      await discountGate.consumeOtpIfUsed(trx, { tenantId, saleId: createdSaleId, docNo, repId });
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
         await this.audit.logWithExecutor(
           trx,
