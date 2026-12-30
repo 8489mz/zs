@@ -77,7 +77,7 @@ export async function verifyActiveDiscountOtp(
   let rows: Array<{
     id: number;
     code_hash: string;
-    rep_id: number | null;
+    rep_id?: number | null;
     created_by_user_id: number;
     created_by_name: string;
     expires_at: Date;

@@ -31,6 +31,7 @@ import {
 import { extractAssignedRepIds, loadRepPermissions, resolveIsolatedRepCustomerBalance } from '../rep-target.engine';
 import { DAY_KEY_TO_ARABIC, normalizeDayKey } from '../van-routes-schedule.util';
 import { type RecordVanSuspicionParams } from './van-fraud-radar.service';
+import type { VerifySupervisorPinResult } from '../van-sales/van-sales-types';
 import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
 import {
   findTenantCustomerByPhoneOrName,
@@ -53,14 +54,7 @@ export type VanExpensesPackagingCustomersDeps = {
     repId?: number | null,
     queryable?: any,
     accountId?: string | null,
-  ) => Promise<{
-    approved: boolean;
-    supervisorId?: number;
-    supervisorName?: string;
-    supervisorRole?: string;
-    approvalMode?: 'pin' | 'account' | 'otp';
-    otpId?: number;
-  }>;
+  ) => Promise<VerifySupervisorPinResult>;
   recordSuspicionEvent: (params: RecordVanSuspicionParams) => Promise<void>;
   assertTripOwnedByRep: (tenantId: string, tripId: number, repId: number) => Promise<void>;
   assertRepServedCustomer: (tenantId: string, repId: number, customerId: number) => Promise<void>;

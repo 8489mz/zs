@@ -29,16 +29,16 @@ export class VanDiscountOtpController {
 
   @Get()
   async listOtps(@Req() req: RequestWithAuth, @Query('limit') limit?: string) {
-    return this.otpService.listOtps(req.auth!, limit ? Number(limit) : 30);
+    return this.otpService.listOtps(req.authContext!, limit ? Number(limit) : 30);
   }
 
   @Post()
   async generateOtp(@Req() req: RequestWithAuth, @Body() body: CreateDiscountApprovalOtpDto) {
-    return this.otpService.generateOtp(req.auth!, body);
+    return this.otpService.generateOtp(req.authContext!, body);
   }
 
   @Post(':id/revoke')
   async revokeOtp(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
-    return this.otpService.revokeOtp(req.auth!, id);
+    return this.otpService.revokeOtp(req.authContext!, id);
   }
 }
