@@ -600,7 +600,7 @@ export class VanSalesAdminController {
   // Transfer-under-review (migration 0383): the accountant matches
   // pending non-cash van amounts against the bank/wallet statement.
   @Get('transfer-reviews')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   async listPendingTransferReviews(
     @Req() req: RequestWithAuth,
     @Query('repId') repId?: string,
@@ -611,7 +611,7 @@ export class VanSalesAdminController {
   }
 
   @Post('transfer-reviews/:kind/:id/confirm')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   @UseInterceptors(IdempotencyInterceptor)
   async confirmTransferReview(
     @Req() req: RequestWithAuth,
@@ -765,7 +765,7 @@ export class VanSalesAdminController {
   }
 
   @Get('financial-ledger/waivers-audit')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   async getWaiversAuditReport(
     @Req() req: RequestWithAuth,
     @Query('dateFrom') dateFrom?: string,
@@ -783,7 +783,7 @@ export class VanSalesAdminController {
   }
 
   @Get('financial-ledger/:id/case')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   async getShortageCase(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
@@ -802,7 +802,7 @@ export class VanSalesAdminController {
   }
 
   @Post('financial-ledger/:id/correct-as-transfer')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   @UseInterceptors(IdempotencyInterceptor)
   @RequireIdempotencyKey()
   async correctShortageAsTransfer(
@@ -816,7 +816,7 @@ export class VanSalesAdminController {
   }
 
   @Post('financial-ledger/:id/mark-under-review')
-  @RequirePermissions('deliveryRepsAdmin')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
   async markShortageUnderReview(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
