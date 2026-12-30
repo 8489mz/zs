@@ -1,14 +1,14 @@
 /**
  * Update channel (INV-OFFLINE-UPDATE-CHANNEL-ZSUPDATES): desktop
- * clients read the PUBLIC releases-only repository 8489mx/zsupdates,
- * because the zs source repository went private and is unreachable
- * unauthenticated. Every channel URL is built from the single repo
- * value below so a future channel move touches one place. Operators
- * may re-point the channel with ZS_OFFLINE_UPDATE_REPO; the SHA-256
- * pin above is unaffected by the channel value. The manifest is
- * expected on the `main` branch of the channel repo.
+ * clients read the PUBLIC releases-only repository 8489mz/zsupdates,
+ * keeping public ZIP/manifest distribution permanently decoupled from
+ * the zs source repository (which can be set private at any time).
+ * Every channel URL is built from the single repo value below so a
+ * future channel move touches one place. Operators may re-point the
+ * channel with ZS_OFFLINE_UPDATE_REPO; the SHA-256 pin is unaffected.
+ * The manifest is published on the `main` branch of the channel repo.
  */
-export const OFFLINE_UPDATE_REPO_DEFAULT = '8489mx/zsupdates';
+export const OFFLINE_UPDATE_REPO_DEFAULT = '8489mz/zsupdates';
 
 export function offlineUpdateRepo(): string {
   const override = String(process.env.ZS_OFFLINE_UPDATE_REPO || '').trim();

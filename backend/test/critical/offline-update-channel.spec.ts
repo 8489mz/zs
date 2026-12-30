@@ -1,7 +1,7 @@
 /*
  * INV-OFFLINE-UPDATE-CHANNEL-ZSUPDATES: after the zs repository went
  * private, desktop update checks must read the PUBLIC releases-only
- * repository 8489mx/zsupdates — never the private zs repo, which is
+ * repository 8489mz/zsupdates — never the private zs repo, which is
  * unreachable unauthenticated. Every update-channel URL (raw
  * manifest, releases API, patch-download fallbacks, and the manifest
  * the release generator writes) is built from one repo constant in
@@ -23,7 +23,7 @@
  *
  * WHAT THIS PINS, driving the REAL builders and the REAL
  * fetchGitHubLatestRelease with a stubbed fetch: default repo is
- * 8489mx/zsupdates; manifest URL, API URL, and both download
+ * 8489mz/zsupdates; manifest URL, API URL, and both download
  * fallbacks point at it with no '/zs/' repo segment; the env override
  * re-points every builder; a manifest without patchUrl yields a
  * zsupdates download URL; the releases-API fallback yields a
@@ -48,26 +48,27 @@ import {
 } from '../../src/modules/settings/services/offline-releases.service';
 
 function noOldChannel(url: string, label: string): void {
-  assert.ok(!url.includes('/8489mx/zs/'), `${label} must not point at the private zs repo: ${url}`);
-  assert.ok(url.includes('/8489mx/zsupdates/'), `${label} must point at zsupdates: ${url}`);
+  assert.ok(!url.includes('/8489mx/zs/'), `${label} must not point at the old private zs repo: ${url}`);
+  assert.ok(!url.includes('/8489mz/zs/'), `${label} must not point at the source zs repo: ${url}`);
+  assert.ok(url.includes('/8489mz/zsupdates/'), `${label} must point at 8489mz/zsupdates: ${url}`);
 }
 
 async function main(): Promise<void> {
   // 1. Default channel + URL shapes.
-  assert.equal(OFFLINE_UPDATE_REPO_DEFAULT, '8489mx/zsupdates');
-  assert.equal(offlineUpdateRepo(), '8489mx/zsupdates');
+  assert.equal(OFFLINE_UPDATE_REPO_DEFAULT, '8489mz/zsupdates');
+  assert.equal(offlineUpdateRepo(), '8489mz/zsupdates');
   assert.equal(
     offlineUpdateManifestUrl(),
-    'https://raw.githubusercontent.com/8489mx/zsupdates/main/releases/manifest-latest.json',
+    'https://raw.githubusercontent.com/8489mz/zsupdates/main/releases/manifest-latest.json',
   );
-  assert.equal(offlineUpdateReleasesApiUrl(), 'https://api.github.com/repos/8489mx/zsupdates/releases/latest');
+  assert.equal(offlineUpdateReleasesApiUrl(), 'https://api.github.com/repos/8489mz/zsupdates/releases/latest');
   assert.equal(
     offlineUpdateReleaseDownloadUrl('1.2.3', 'patch-1.2.3.zip'),
-    'https://github.com/8489mx/zsupdates/releases/download/v1.2.3/patch-1.2.3.zip',
+    'https://github.com/8489mz/zsupdates/releases/download/v1.2.3/patch-1.2.3.zip',
   );
   assert.equal(
     offlineUpdateReleaseDownloadUrl('v1.2.3', 'Z-ERP-Patch-v1.2.3.zip'),
-    'https://github.com/8489mx/zsupdates/releases/download/v1.2.3/Z-ERP-Patch-v1.2.3.zip',
+    'https://github.com/8489mz/zsupdates/releases/download/v1.2.3/Z-ERP-Patch-v1.2.3.zip',
   );
   for (const url of [
     offlineUpdateManifestUrl(),
@@ -89,7 +90,7 @@ async function main(): Promise<void> {
     if (originalOverride === undefined) delete process.env.ZS_OFFLINE_UPDATE_REPO;
     else process.env.ZS_OFFLINE_UPDATE_REPO = originalOverride;
   }
-  assert.equal(offlineUpdateRepo(), '8489mx/zsupdates');
+  assert.equal(offlineUpdateRepo(), '8489mz/zsupdates');
 
   // 3. fetchGitHubLatestRelease against stubbed fetch (no live network, SA4 compliant).
   const service = new OfflineReleasesService(undefined as never);
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
     noOldChannel(fromManifest!.patchUrl, 'manifest download URL');
     assert.equal(
       fromManifest!.patchUrl,
-      'https://github.com/8489mx/zsupdates/releases/download/v1.4.0/Z-ERP-Patch-v1.4.0.zip',
+      'https://github.com/8489mz/zsupdates/releases/download/v1.4.0/Z-ERP-Patch-v1.4.0.zip',
     );
     assert.equal(fromManifest!.sha256, validSha);
 
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
               {
                 name: 'Z-ERP-Patch-v1.5.0.zip',
                 browser_download_url:
-                  'https://github.com/8489mx/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
+                  'https://github.com/8489mz/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
                 digest: `sha256:${validSha}`,
               },
             ],
@@ -138,7 +139,7 @@ async function main(): Promise<void> {
     noOldChannel(fromApi!.patchUrl, 'API download URL');
     assert.equal(
       fromApi!.patchUrl,
-      'https://github.com/8489mx/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
+      'https://github.com/8489mz/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
     );
 
     // 3c. Unapproved mirror patchUrl is rejected under SA4; approved zsupdates URL is accepted.
@@ -149,7 +150,7 @@ async function main(): Promise<void> {
     })) as never;
     assert.equal(await service.fetchGitHubLatestRelease(), null, 'unapproved mirror URL must be refused under SA4');
 
-    const approvedCustom = 'https://github.com/8489mx/zsupdates/releases/download/v1.6.0/custom.zip';
+    const approvedCustom = 'https://github.com/8489mz/zsupdates/releases/download/v1.6.0/custom.zip';
     globalThis.fetch = (async () => ({
       ok: true,
       text: async () => JSON.stringify({ version: '1.6.0', patchUrl: approvedCustom, sha256: validSha }),
@@ -176,13 +177,13 @@ async function main(): Promise<void> {
 
   // 5. Source pins: release generator + frontend hook carry no old-channel URL.
   const script = fs.readFileSync(path.resolve(__dirname, '../../scripts/generate-release-package.ts'), 'utf8');
-  assert.ok(script.includes('8489mx/zsupdates'), 'release generator must write zsupdates patch URLs');
+  assert.ok(script.includes('8489mz/zsupdates'), 'release generator must write zsupdates patch URLs');
   assert.ok(!script.includes('8489mx/zs/'), 'release generator must not reference the old channel');
   const hook = fs.readFileSync(
     path.resolve(__dirname, '../../../frontend/src/shared/hooks/use-offline-update-check.ts'),
     'utf8',
   );
-  assert.ok(hook.includes('8489mx/zsupdates'), 'frontend hook default must be zsupdates');
+  assert.ok(hook.includes('8489mz/zsupdates'), 'frontend hook default must be zsupdates');
   assert.ok(!hook.includes('8489mx/zs/'), 'frontend hook must not reference the old channel');
   assert.ok(
     hook.includes('getOfflineUpdateApiBaseUrl()'),

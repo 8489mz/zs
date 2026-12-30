@@ -142,7 +142,7 @@ async function main() {
   const targetVersion = (args.find((a) => !a.startsWith('--')) || '1.1.15').trim();
   const zipFlagIndex = args.indexOf('--zip');
   const explicitZipPath = zipFlagIndex >= 0 && args[zipFlagIndex + 1] ? path.resolve(args[zipFlagIndex + 1]) : '';
-  const updateRepo = String(process.env.ZS_OFFLINE_UPDATE_REPO || '8489mx/zsupdates').trim() || '8489mx/zsupdates';
+  const updateRepo = String(process.env.ZS_OFFLINE_UPDATE_REPO || '8489mz/zsupdates').trim() || '8489mz/zsupdates';
   const zipName = `Z-ERP-Patch-v${targetVersion}.zip`;
   const defaultZipPath = path.resolve(__dirname, '../../release/updates', zipName);
   const resolvedZipPath = explicitZipPath || (fs.existsSync(defaultZipPath) ? defaultZipPath : '');
