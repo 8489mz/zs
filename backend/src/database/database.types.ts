@@ -983,6 +983,29 @@ export interface DeliveryRepTargetTable {
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }
 
+export interface VanQuarantineResolutionTable {
+  id: Generated<number>;
+  tenant_id: ColumnType<string, string | undefined, string | undefined>;
+  account_id?: string | null;
+  client_tx_id: string;
+  offline_doc_no?: string | null;
+  rep_id?: number | null;
+  customer_id?: number | null;
+  amount: number;
+  payment_channel?: string | null;
+  resolution: 'closed_duplicate' | 'posted_second' | string;
+  matched_payment_id?: number | null;
+  matched_receipt_no?: string | null;
+  reason: string;
+  authorized_by_id?: number | null;
+  authorized_by_name?: string | null;
+  status: 'pending_admin_review' | 'confirmed' | 'rejected' | string;
+  reviewed_by_id?: number | null;
+  reviewed_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  review_reason?: string | null;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface VanRepFinancialSettlementTable {
   client_tx_id?: string | null;
   id: Generated<number>;
@@ -2926,6 +2949,7 @@ export interface Database {
   delivery_rep_targets: DeliveryRepTargetTable;
   van_load_requisitions: VanLoadRequisitionTable;
   van_rep_financial_settlements: VanRepFinancialSettlementTable;
+  van_quarantine_resolutions: VanQuarantineResolutionTable;
   van_shortage_resolutions: VanShortageResolutionTable;
   settlement_allocations: SettlementAllocationTable;
   updated_by: number | null;

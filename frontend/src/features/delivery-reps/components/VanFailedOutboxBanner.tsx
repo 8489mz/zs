@@ -35,6 +35,7 @@ export interface VanFailedOutboxBannerProps {
     item: OfflineOutboxItem,
     supervisorPassword: string,
     reason: string,
+    mode: 'close_duplicate' | 'post_second',
   ) => void | Promise<void>;
 }
 
@@ -48,6 +49,7 @@ export function VanFailedOutboxBanner({
   const [resolveTxId, setResolveTxId] = useState<string | null>(null);
   const [supervisorPassword, setSupervisorPassword] = useState('');
   const [resolveReason, setResolveReason] = useState('');
+  const [resolveMode, setResolveMode] = useState<'close_duplicate' | 'post_second'>('close_duplicate');
   if (!items || items.length === 0) return null;
 
   return (
@@ -189,7 +191,7 @@ export function VanFailedOutboxBanner({
                   <button
                     type="button"
                     disabled={!isOnline || isItemRetrying}
-                    onClick={() => setResolveTxId(resolveTxId === item.clientTxId ? null : item.clientTxId)}
+                    onClick={() => { setResolveMode('close_duplicate'); setResolveTxId(resolveTxId === item.clientTxId ? null : item.clientTxId); }}
                     style={{
                       backgroundColor: '#ffffff',
                       color: '#991b1b',
@@ -204,7 +206,31 @@ export function VanFailedOutboxBanner({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    تم تسجيله بالفعل — إغلاق العملية
+                    دي نفس الدفعة المسجلة (تخطّي للمراجعة)
+                  </button>
+                )}
+              {onResolveDuplicate &&
+                item.type === 'collection' &&
+                String(errorText).includes('يوجد تحصيل مسجل بالفعل') && (
+                  <button
+                    type="button"
+                    disabled={!isOnline || isItemRetrying}
+                    onClick={() => { setResolveMode('post_second'); setResolveTxId(item.clientTxId); }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#170e5e',
+                      border: '1px solid #170e5e',
+                      borderRadius: '7px',
+                      padding: '6px 12px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                      opacity: !isOnline || isItemRetrying ? 0.6 : 1,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    لا، دي دفعة تانية حقيقية
                   </button>
                 )}
               <button
@@ -238,28 +264,22 @@ export function VanFailedOutboxBanner({
               {onResolveDuplicate && resolveTxId === item.clientTxId && (
                 <div style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ fontSize: '11px', color: '#475569' }}>
-                    الإغلاق باعتماد المشرف فقط، والسيرفر هيتأكد إن التحصيل مسجل بالفعل قبل ما يقفل العملية — مش هيترحّل أي مبلغ جديد.
+                    {resolveMode === 'close_duplicate'
+                      ? 'هتتقفل فورًا وتروح لمراجعة الإدارة بعدين، والسيرفر هيتأكد إن التحصيل مسجل بالفعل — مش هيترحّل أي مبلغ جديد وتقدر تقفّل ورديتك.'
+                      : 'المبلغ هيترحّل فورًا كدفعة ثانية على الرحلة المفتوحة ويزيد الكاش اللي في عهدتك، والإدارة هتراجع بعدين.'}
                   </div>
                   <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="كلمة مرور المشرف"
-                    value={supervisorPassword}
-                    onChange={(e) => setSupervisorPassword(e.target.value)}
-                    style={{ padding: '8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
-                  />
-                  <input
                     type="text"
-                    placeholder="سبب الإغلاق (إجباري)"
+                    placeholder="سبب (اختياري)"
                     value={resolveReason}
                     onChange={(e) => setResolveReason(e.target.value)}
                     style={{ padding: '8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
                   />
                   <button
                     type="button"
-                    disabled={!isOnline || isItemRetrying || !supervisorPassword.trim() || resolveReason.trim().length < 3}
+                    disabled={!isOnline || isItemRetrying}
                     onClick={() => {
-                      void onResolveDuplicate(item, supervisorPassword, resolveReason.trim());
+                      void onResolveDuplicate(item, supervisorPassword, resolveReason.trim(), resolveMode);
                       setSupervisorPassword('');
                       setResolveReason('');
                       setResolveTxId(null);
@@ -275,7 +295,7 @@ export function VanFailedOutboxBanner({
                       cursor: 'pointer',
                     }}
                   >
-                    تأكيد الإغلاق باعتماد المشرف
+                    {resolveMode === 'close_duplicate' ? 'دي نفس الدفعة المسجلة (تخطّي للمراجعة)' : 'لا، دي دفعة تانية حقيقية'}
                   </button>
                 </div>
               )}

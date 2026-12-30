@@ -111,6 +111,20 @@ export const vanVisitsLedgerApi = {
     return http(`/api/van-sales/admin/trips/${tripId}/breadcrumbs`);
   },
 
+  listQuarantineResolutions: async (): Promise<{ ok: boolean; resolutions: any[] }> => {
+    return http('/api/van-sales/admin/quarantine-resolutions');
+  },
+
+  decideQuarantineResolution: async (
+    id: number,
+    payload: { decision: 'confirm' | 'reject'; reason?: string },
+  ): Promise<{ ok: boolean; status: string }> => {
+    return http(`/api/van-sales/admin/quarantine-resolutions/${id}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getRepFinancialLedger: async (params?: {
     repId?: number;
     status?: string;

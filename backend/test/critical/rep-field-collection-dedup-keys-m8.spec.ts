@@ -62,6 +62,7 @@ import { Database } from '../../src/database/database.types';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { hashManagerPin } from '../../src/common/utils/manager-approval';
+import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
 
 const TENANT = 't-rep-field-collection-dedup-keys-m8';
 const ACCOUNT = 'a-rep-field-collection-dedup-keys-m8';
@@ -103,6 +104,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text, created_at timestamptz DEFAULT now());
       CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW(), received_at timestamptz, gps_lat numeric, gps_lng numeric);
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+      CREATE TABLE van_quarantine_resolutions (id bigserial PRIMARY KEY, tenant_id text, account_id text, client_tx_id text, offline_doc_no text, rep_id bigint, customer_id bigint, amount numeric, payment_channel text, resolution text, matched_payment_id bigint, matched_receipt_no text, reason text, authorized_by_id bigint, authorized_by_name text, status text DEFAULT 'pending_admin_review', reviewed_by_id bigint, reviewed_at timestamptz, review_reason text, created_at timestamptz DEFAULT NOW(), UNIQUE(tenant_id, client_tx_id), UNIQUE(tenant_id, matched_payment_id));
+      CREATE TABLE van_rep_financial_settlements (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, trip_id bigint, entry_type text, amount numeric, status text, notes text, client_tx_id text, created_at timestamptz DEFAULT NOW());
     `);
   return { pg, db };
 }
@@ -859,11 +862,12 @@ async function main(): Promise<void> {
       const offlineAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
       const payload = {
         clientTxId: 'van_col_quarantined_dup',
+        offlineDocNo: 'COL-261229-OFF-0021',
+        tripId: 90,
         customerId: 40,
         amount: 650,
         paymentMethod: 'cash' as const,
         offlineCreatedAt: offlineAt,
-        supervisorPassword: SUPERVISOR_PIN,
         reason: 'مسجل بالفعل بسند COL-261229-0021',
       };
       const res = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
@@ -887,19 +891,32 @@ async function main(): Promise<void> {
         /لا يوجد تحصيل مسجل/,
         'no recorded twin: refuses, stays quarantined',
       );
-      await assert.rejects(
-        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
-          ...payload,
-          supervisorPassword: '9999',
-        }),
-        /رمز المدير|كلمة مرور/,
-        'wrong supervisor secret refuses',
+      const resolutions = await anyDb.selectFrom('van_quarantine_resolutions').selectAll().execute();
+      assert.equal(resolutions.length, 1, 'one resolution row');
+      assert.equal(resolutions[0].offline_doc_no, 'COL-261229-OFF-0021', 'offline doc stored');
+      assert.equal(resolutions[0].matched_receipt_no, 'COL-261229-0021', 'matched receipt stored');
+      assert.equal(resolutions[0].status, 'pending_admin_review', 'rep declaration awaits admin review');
+      clearCollectionCaches();
+      const second = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+        ...payload,
+        clientTxId: 'van_col_second_payment',
+        mode: 'post_second',
+        reason: 'دفعة ثانية حقيقية مؤكدة من العميل',
+      });
+      assert.equal(second.postedSecond, true, 'second payment posted');
+      assert.equal((await customerPayments(db, 40)).length, 2, 'second payment is a real new payment');
+      const pending = await (service as any).listQuarantineResolutions(TENANT);
+      assert.equal(pending.resolutions.length, 2, 'both declarations await admin review');
+      const decided = await (service as any).decideQuarantineResolution(
+        TENANT,
+        ACCOUNT,
+        Number(resolutions[0].id),
+        'reject',
+        'غير مقنع',
+        { userId: 77, username: 'manager77' },
       );
-      await assert.rejects(
-        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, { ...payload, reason: '' }),
-        /سبب إغلاق/,
-        'reason is mandatory',
-      );
+      assert.equal(decided.status, 'rejected', 'admin rejects declaration');
+      assert.ok(decided.shortageItemId, 'rejection creates rep shortage claim');
       console.log('  (S10) quarantined duplicate resolution passed');
     }
 

@@ -137,14 +137,14 @@ export class VanSalesService {
   }
   private fieldCollectionInstance?: FieldCollectionService;
   private get fieldCollection(): FieldCollectionService {
-    if (!this.fieldCollectionInstance) {
-      this.fieldCollectionInstance = new FieldCollectionService(
-        this.db, this.getCollectionsAndSwaps.bind(this),
-        VanSalesService.inFlightCollectionPromises, VanSalesService.recentCollectionsCache,
-        () => this.recordFieldCollectionInternal.bind(this), () => this.audit,
-      );
-    }
-    return this.fieldCollectionInstance;
+    return (this.fieldCollectionInstance ??= new FieldCollectionService(
+      this.db,
+      this.getCollectionsAndSwaps.bind(this),
+      VanSalesService.inFlightCollectionPromises,
+      VanSalesService.recentCollectionsCache,
+      () => this.recordFieldCollectionInternal.bind(this),
+      () => this.audit,
+    ));
   }
   private tripDelegatesInstance?: TripDelegatesService;
   private get tripDelegates(): TripDelegatesService {
@@ -218,7 +218,6 @@ export class VanSalesService {
     }
     return this.fraudRadarInstance;
   }
-
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly audit: AuditService,
@@ -249,7 +248,6 @@ export class VanSalesService {
     this.tripLifecycle = this.getTripLifecycle();
     this.getCollectionsAndSwaps();
   }
-
   private getCollectionsAndSwaps(): VanCollectionsAndSwapsService {
     if (!this.collectionsAndSwaps) {
       this.collectionsAndSwaps = new VanCollectionsAndSwapsService({
@@ -266,7 +264,6 @@ export class VanSalesService {
     }
     return this.collectionsAndSwaps;
   }
-
   // Lazy accessor (sales-write S2/S3 pattern), LAZY-ONLY by design: the
   // ctor must NOT call getFieldSales() — an eager bind would freeze the
   // REAL facade methods before specs can mock them. Nine specs mock
@@ -299,7 +296,6 @@ export class VanSalesService {
     }
     return this.fieldSales;
   }
-
   private getTripLifecycle(): VanTripLifecycleService {
     if (!this.tripLifecycle) {
       this.tripLifecycle = new VanTripLifecycleService({
@@ -322,7 +318,6 @@ export class VanSalesService {
     }
     return this.tripLifecycle;
   }
-
   // Lazy accessor (sales-write S2 pattern), LAZY-ONLY by design: the
   // ctor must NOT call getRepFinancialLedgerService() — an eager bind
   // would freeze the REAL verifySupervisorPin before specs can mock
@@ -346,7 +341,6 @@ export class VanSalesService {
     }
     return this.repFinancialLedger;
   }
-
   // Lazy accessor (sales-write S2/S3 pattern), LAZY-ONLY by design: the
   // ctor must NOT call getExpensesPackagingCustomers() — an eager bind would
   // freeze the REAL verifySupervisorPin before specs can mock it
@@ -371,7 +365,6 @@ export class VanSalesService {
     }
     return this.expensesPackagingCustomers;
   }
-
   // Lazy accessor (sales-write S2 pattern), LAZY-ONLY by design: the
   // ctor must NOT call getRequisitionDispatch() — an eager bind would
   // freeze the REAL approveAndDispatchRequisition before specs can
@@ -395,7 +388,6 @@ export class VanSalesService {
     }
     return this.requisitionDispatch;
   }
-
   // Lazy accessor (sales-write S2/S3 pattern), LAZY-ONLY by design: the
   // ctor must NOT call getRepEmployeeLink() — Object.create specs drive
   // facade methods with no constructor, and the accessor binds on first
@@ -417,11 +409,9 @@ export class VanSalesService {
   async getFraudRadarSummary(tenantId: string, options?: { days?: number; repId?: number }) {
     return this.fraudRadar.getFraudRadarSummary(tenantId, options);
   }
-
   async getFraudRadarEvents(tenantId: string, options?: GetFraudRadarEventsOptions) {
     return this.fraudRadar.getFraudRadarEvents(tenantId, options);
   }
-
   private get anyDb(): any {
     return this.db;
   }
@@ -587,7 +577,17 @@ export class VanSalesService {
     return this.fieldCollection.recordFieldCollection(repId, tenantId, accountId, payload);
   }
 
-  async resolveQuarantinedDuplicateCollection(...args: Parameters<FieldCollectionService['resolveQuarantinedDuplicateCollection']>) { return this.fieldCollection.resolveQuarantinedDuplicateCollection(...args); }
+  async resolveQuarantinedDuplicateCollection(
+    ...a: Parameters<FieldCollectionService['resolveQuarantinedDuplicateCollection']>
+  ) {
+    return this.fieldCollection.resolveQuarantinedDuplicateCollection(...a);
+  }
+  async listQuarantineResolutions(...a: Parameters<FieldCollectionService['listQuarantineResolutions']>) {
+    return this.fieldCollection.listQuarantineResolutions(...a);
+  }
+  async decideQuarantineResolution(...a: Parameters<FieldCollectionService['decideQuarantineResolution']>) {
+    return this.fieldCollection.decideQuarantineResolution(...a);
+  }
   private async recordFieldCollectionInternal(
     repId: number,
     tenantId: string,

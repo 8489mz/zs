@@ -481,14 +481,38 @@ export class ResolveQuarantinedDuplicateDto {
   @IsNotEmpty()
   offlineCreatedAt!: string;
 
+  // Owner decision 2026-12-30: no supervisor/PIN before settlement;
+  // the rep declares, admin reviews after. Kept optional for old clients.
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  supervisorPassword!: string;
+  supervisorPassword?: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(500)
-  reason!: string;
+  reason?: string;
+
+  @IsOptional()
+  @IsString()
+  offlineDocNo?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tripId?: number;
+
+  @IsOptional()
+  @IsString()
+  transferReference?: string;
+
+  @IsOptional()
+  @IsIn(['close_duplicate', 'post_second'])
+  mode?: 'close_duplicate' | 'post_second';
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  matchedPaymentId?: number;
 }
 
 export class ExecuteDamagedSwapDto {

@@ -131,8 +131,13 @@ export class VanSalesDriverSalesSlice {
       amount: number;
       paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
       offlineCreatedAt: string;
-      supervisorPassword: string;
-      reason: string;
+      supervisorPassword?: string;
+      reason?: string;
+      offlineDocNo?: string;
+      tripId?: number;
+      transferReference?: string;
+      mode?: 'close_duplicate' | 'post_second';
+      matchedPaymentId?: number;
     },
   ) {
     const driver = await this.verifyDriver(authHeader);

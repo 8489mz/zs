@@ -212,7 +212,12 @@ export const vanDriverCoreApi = {
     offlineCreatedAt: string;
     supervisorPassword: string;
     reason: string;
-  }): Promise<{ ok: true; resolvedDuplicate: true; receiptNo: string; amount: number }> => {
+    offlineDocNo?: string;
+    tripId?: number;
+    transferReference?: string;
+    mode?: 'close_duplicate' | 'post_second';
+    matchedPaymentId?: number;
+  }): Promise<{ ok: true; resolvedDuplicate: boolean; postedSecond: boolean; receiptNo: string; amount: number }> => {
     return http('/api/driver-portal/van-sales/collections/resolve-quarantined-duplicate', {
       method: 'POST',
       headers: getDriverAuthHeaders(),

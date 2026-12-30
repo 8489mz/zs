@@ -51,6 +51,10 @@ export class RecordFieldCollectionSlice {
       // made offline (outbox createdAt, ISO with offset). Absent on
       // the online path.
       offlineCreatedAt?: string;
+      // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: named-manager
+      // decision to post a quarantined copy as a genuine second
+      // payment; internal only, never from a DTO.
+      supervisorDuplicateOverride?: boolean;
     },
   ) {
     const amount = Number(payload.amount || 0);
@@ -59,7 +63,10 @@ export class RecordFieldCollectionSlice {
     // read — a tampered or stale offline stamp fails fast.
     let offlineCreatedAt: Date | null;
     try {
-      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+      offlineCreatedAt =
+        payload.supervisorDuplicateOverride && payload.offlineCreatedAt
+          ? new Date(payload.offlineCreatedAt)
+          : validateVanOfflineCreatedAt(payload.offlineCreatedAt);
     } catch (err) {
       await this.deps.vanFraudRadarService?.checkDateChangeAttempt?.({
         tenantId,
@@ -612,6 +619,7 @@ export class RecordFieldCollectionSlice {
       paymentMethod?: string;
       notes?: string;
       clientTxId?: string;
+      supervisorDuplicateOverride?: boolean;
     },
     offlineCreatedAt: Date,
   ): Promise<{ payload: any; trip: any } | null> {
@@ -638,7 +646,7 @@ export class RecordFieldCollectionSlice {
       .where('created_at', '>=', offlineCreatedAt)
       .where((eb: any) => eb.or([eb('client_tx_id', 'is', null), eb('client_tx_id', '!=', payload.clientTxId)]))
       .executeTakeFirst();
-    if (manualTwin) {
+    if (manualTwin && !payload.supervisorDuplicateOverride) {
       throw new AppError(
         `يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين (${manualTwin.note || manualTwin.id}) — راجع الإدارة قبل إعادة المحاولة حتى لا يتكرر التحصيل`,
         'OFFLINE_COLLECTION_POSSIBLE_DUPLICATE',

@@ -17,6 +17,7 @@ import { LedgerAddBonusModal } from './van-financial-ledger/ledger-add-bonus-mod
 import { LedgerPushPayrollModal } from './van-financial-ledger/ledger-push-payroll-modal';
 import { LedgerLinkRepModal } from './van-financial-ledger/ledger-link-rep-modal';
 import { WaiversAuditModal } from './van-financial-ledger/WaiversAuditModal';
+import { QuarantineResolutionsPanel } from './van-financial-ledger/QuarantineResolutionsPanel';
 
 export function VanFinancialLedgerAdminTab() {
   const queryClient = useQueryClient();
@@ -237,6 +238,7 @@ export function VanFinancialLedgerAdminTab() {
     >
       {/* 1. Enterprise Financial KPI Cards */}
       <LedgerKpiCards summary={summary} isUnknown={isLoading || isError} />
+      <QuarantineResolutionsPanel />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <button

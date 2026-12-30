@@ -726,6 +726,32 @@ export class VanSalesAdminController {
     return this.adminPromotionsLedger.getLiveTripBreadcrumbs(req, tripId);
   }
 
+  @Get('quarantine-resolutions')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async listQuarantineResolutions(@Req() req: RequestWithAuth, @Query('status') status?: string) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.listQuarantineResolutions(tenantId, status);
+  }
+
+  @Post('quarantine-resolutions/:id/decide')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async decideQuarantineResolution(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { decision: 'confirm' | 'reject'; reason?: string },
+  ) {
+    const auth = req.authContext!;
+    const { tenantId, accountId } = requireTenantScope(auth);
+    return this.vanSalesService.decideQuarantineResolution(
+      tenantId,
+      accountId,
+      id,
+      body.decision === 'reject' ? 'reject' : 'confirm',
+      String(body.reason || ''),
+      { userId: auth.userId, username: auth.username },
+    );
+  }
+
   @Get('financial-ledger')
   @RequirePermissions('deliveryRepsAdmin')
   async getRepFinancialLedger(

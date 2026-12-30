@@ -75,6 +75,32 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
   // and must not rotate the id.
   const collectionIdempotency = useStableIdempotencyKey();
   const recordCollectionAttempt = async (payload: any) => {
+    // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: never re-enter the
+    // same customer/amount while an offline copy sits pending or
+    // quarantined on this phone — that manual twin is what trapped
+    // COL-261229-OFF-0021. Name the quarantined doc and stop.
+    try {
+      const [pending, failed] = await Promise.all([
+        vanOfflineDb.getPendingOutbox(),
+        vanOfflineDb.getFailedOutbox(),
+      ]);
+      const twin = [...pending, ...failed].find(
+        (item: any) =>
+          item.type === 'collection' &&
+          item.clientTxId !== payload.clientTxId &&
+          Number(item.payload?.customerId) === Number(payload.customerId) &&
+          Number(item.payload?.amount) === Number(payload.amount) &&
+          String(item.payload?.paymentMethod || 'cash') === String(payload.paymentMethod || 'cash'),
+      );
+      if (twin) {
+        throw new Error(
+          `يوجد تحصيل أوفلاين بنفس العميل والمبلغ على هذا الهاتف برقم ${twin.docNo || twin.clientTxId} ولم يُرحَّل بعد — لا تسجّله مرة أخرى، راجع بانر العمليات المتعثرة أو انتظر المزامنة`,
+        );
+      }
+    } catch (err: any) {
+      if (String(err?.message || '').includes('يوجد تحصيل أوفلاين')) throw err;
+      // Outbox read failure must not block a genuine collection.
+    }
     const recordOffline = async () => {
       const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
       // The SAME clientTxId as the online attempt: if the server
