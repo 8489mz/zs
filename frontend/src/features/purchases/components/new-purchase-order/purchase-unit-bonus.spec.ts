@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { purchaseDiscountAmount } from './hooks/use-purchase-order-money';
 import { defaultPurchaseUnit } from './hooks/use-purchase-order-lines';
-import { freshRequiredDateKey, isPastDateKey } from './newPurchaseOrder.helpers';
+import { freshRequiredDateKey, isPastDateKey, supplierInvoiceNoFieldError } from './newPurchaseOrder.helpers';
 import type { ProductOption } from './newPurchaseOrder.types';
 
 // INV-PURCHASE-UNIT-BONUS-DISCOUNT
@@ -37,4 +37,15 @@ describe('purchase unit + bonus + percent discount', () => {
     expect(freshRequiredDateKey('', '2026-12-29', '2027-01-03')).toBe('2027-01-03');
   });
 
+
+  // INV-PURCHASE-SAVE-ERROR-IN-FACE: server refusals about the
+  // supplier invoice number map onto the field; other refusals do not.
+  it('supplier invoice number refusals land on the field, others do not', () => {
+    expect(supplierInvoiceNoFieldError('SUPPLIER_INVOICE_NO_REQUIRED')).toContain('إجباري في الشراء الآجل');
+    expect(supplierInvoiceNoFieldError('SUPPLIER_INVOICE_NO_CONFIRMATION_REQUIRED')).toContain('بدون فاتورة مورد');
+    expect(supplierInvoiceNoFieldError('DUPLICATE_VENDOR_BILL', 'رقم فاتورة المورد مسجل بالفعل لهذا المورد (ZP-1)')).toContain('ZP-1');
+    expect(supplierInvoiceNoFieldError('DUPLICATE_VENDOR_BILL')).toContain('مسجل بالفعل');
+    expect(supplierInvoiceNoFieldError('PURCHASE_REQUIRED_DATE_OUT_OF_RANGE')).toBeNull();
+    expect(supplierInvoiceNoFieldError('')).toBeNull();
+  });
 });

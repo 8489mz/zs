@@ -251,6 +251,7 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
             <input
               id="supplier-invoice-no-input"
               className="purchase-prototype-field-input"
+              aria-invalid={Boolean(props.validationErrors.supplierInvoiceNo)}
               type="text"
               maxLength={100}
               placeholder={props.paymentType === 'credit' ? 'إجباري في الآجل — الرقم كما هو على فاتورة المورد' : 'الرقم كما هو على فاتورة المورد'}
