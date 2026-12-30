@@ -5,17 +5,26 @@ const http = require('http');
 const https = require('https');
 const { execSync } = require('child_process');
 
-function getGitToken() {
-  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN.trim();
-  if (process.env.GH_TOKEN) return process.env.GH_TOKEN.trim();
+function collectCandidateTokens() {
+  const candidates = [];
+  const pushUnique = (source, raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    if (candidates.some((c) => c.token === clean)) return;
+    candidates.push({ source, token: clean });
+  };
+  pushUnique('GITHUB_TOKEN', process.env.GITHUB_TOKEN);
+  pushUnique('GH_TOKEN', process.env.GH_TOKEN);
   try {
-    const ghToken = execSync('gh auth token', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    if (ghToken) return ghToken;
+    pushUnique(
+      'gh auth token',
+      execSync('gh auth token', {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    );
   } catch {
-    // Fall through to git credential helper.
+    // gh CLI not available or not logged in
   }
   try {
     const out = execSync('git credential fill', {
@@ -24,10 +33,44 @@ function getGitToken() {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
     const match = out.match(/password=(.+)/);
-    return match ? match[1].trim() : null;
+    if (match) pushUnique('git credential', match[1]);
   } catch {
-    return null;
+    // credential helper unavailable
   }
+  return candidates;
+}
+
+function getGitToken() {
+  return collectCandidateTokens()[0]?.token || null;
+}
+
+async function resolvePushTokenForRepo(repo, explicitToken) {
+  if (explicitToken) return explicitToken;
+  const candidates = collectCandidateTokens();
+  if (candidates.length === 0) {
+    throw new Error('Could not find GitHub token in environment, gh CLI, or Git credentials.');
+  }
+  if (candidates.length === 1) return candidates[0].token;
+  for (const candidate of candidates) {
+    try {
+      const check = await httpOrHttpsRequest(`https://api.github.com/repos/${repo}`, {
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Z-Systems-Release-Agent',
+          Authorization: `Bearer ${candidate.token}`,
+          Accept: 'application/vnd.github.v3+json',
+        },
+        timeout: 15000,
+      });
+      if (check.statusCode === 200 && check.json?.permissions?.push) {
+        console.log(`[GitHub Upload] Authenticated with ${candidate.source} (push=true on ${repo}).`);
+        return candidate.token;
+      }
+    } catch {
+      // Try next token source
+    }
+  }
+  return candidates[0].token;
 }
 
 function getRepoSlug() {
@@ -108,7 +151,7 @@ async function upsertRepoFileViaApi({
   const url = `${cleanBase}/repos/${repo}/contents/${cleanRemotePath}`;
   const headers = {
     'User-Agent': 'Z-Systems-Release-Agent',
-    Authorization: `token ${token}`,
+    Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github.v3+json',
   };
 
@@ -160,11 +203,8 @@ async function upsertRepoFileViaApi({
  * so desktop clients and `ApplyAndRestart.ps1` read the exact SA4-verified manifest.
  */
 async function publishManifestFilesToUpdatesRepo(version, options = {}) {
-  const token = options.token || getGitToken();
-  if (!token) {
-    throw new Error('Could not find GitHub token (set GITHUB_TOKEN/GH_TOKEN or sign in with `gh auth login`).');
-  }
   const repo = options.repo || getRepoSlug();
+  const token = await resolvePushTokenForRepo(repo, options.token);
   const rootDir = options.rootDir || path.resolve(__dirname, '..');
   const apiBaseUrl = options.apiBaseUrl || 'https://api.github.com';
   const branch = options.branch || 'main';
@@ -225,12 +265,8 @@ async function publishManifestFilesToUpdatesRepo(version, options = {}) {
 }
 
 async function uploadReleaseAsset(version) {
-  const token = getGitToken();
-  if (!token) {
-    throw new Error('Could not find GitHub token in environment, gh CLI, or Git credentials.');
-  }
-
   const repo = getRepoSlug();
+  const token = await resolvePushTokenForRepo(repo);
   const tag = `v${version}`;
   const zipName = `Z-ERP-Patch-v${version}.zip`;
   const rootDir = path.resolve(__dirname, '..');
@@ -267,7 +303,7 @@ async function uploadReleaseAsset(version) {
 
   const commonHeaders = {
     'User-Agent': 'Z-Systems-Release-Agent',
-    Authorization: `token ${token}`,
+    Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github.v3+json',
   };
 
@@ -283,20 +319,26 @@ async function uploadReleaseAsset(version) {
     console.log(`[GitHub Upload] Found existing release: ${release.name || tag} (ID: ${release.id})`);
   } else {
     console.log(`[GitHub Upload] Creating new release for tag ${tag}...`);
+    const createBody = JSON.stringify({
+      tag_name: tag,
+      target_commitish: 'main',
+      name: `Release ${tag}`,
+      body: `Z-ERP Automated Update Patch ${tag}\n\nSHA-256: ${zipSha256}\nSize: ${fileStats.size} bytes`,
+      draft: false,
+      prerelease: false,
+    });
     const createRes = await httpOrHttpsRequest(
       `https://api.github.com/repos/${repo}/releases`,
       {
         method: 'POST',
-        headers: { ...commonHeaders, 'Content-Type': 'application/json' },
+        headers: {
+          ...commonHeaders,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(createBody),
+        },
+        timeout: 60000,
       },
-      JSON.stringify({
-        tag_name: tag,
-        target_commitish: 'main',
-        name: `Release ${tag}`,
-        body: `Z-ERP Automated Update Patch ${tag}\n\nSHA-256: ${zipSha256}\nSize: ${fileStats.size} bytes`,
-        draft: false,
-        prerelease: false,
-      }),
+      createBody,
     );
 
     if (createRes.statusCode !== 201 || !createRes.json) {
@@ -322,7 +364,7 @@ async function uploadReleaseAsset(version) {
     }
   }
 
-  // 3. Upload Asset
+  // 3. Upload Asset (10-minute timeout for ~50 MB ZIP over normal broadband connections)
   console.log(`[GitHub Upload] Uploading ${zipName} to release ${tag}...`);
   const uploadUrl = `https://uploads.github.com/repos/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(zipName)}`;
 
@@ -335,6 +377,7 @@ async function uploadReleaseAsset(version) {
         'Content-Type': 'application/zip',
         'Content-Length': fileBuffer.length,
       },
+      timeout: 10 * 60 * 1000,
     },
     fileBuffer,
   );
