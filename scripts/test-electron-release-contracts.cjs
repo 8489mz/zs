@@ -222,6 +222,32 @@ test('OTA update patch staging excludes non-runtime debug files and Cloud-SaaS-o
   }
 });
 
+test('Electron release builder cleans temporary electron-builder artifacts while preserving real releases and backups', () => {
+  const os = require('node:os');
+  const { cleanupElectronBuilderArtifacts } = require('./build-electron-release.cjs');
+  const tmpRelease = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-release-clean-'));
+  try {
+    fs.mkdirSync(path.join(tmpRelease, '.icon-ico'), { recursive: true });
+    fs.writeFileSync(path.join(tmpRelease, '.icon-ico', 'icon.ico'), 'ico', 'utf8');
+    fs.writeFileSync(path.join(tmpRelease, 'builder-debug.yml'), 'debug: true', 'utf8');
+    fs.writeFileSync(path.join(tmpRelease, 'builder-effective-config.yaml'), 'appId: zs', 'utf8');
+    fs.mkdirSync(path.join(tmpRelease, 'Z-ERP-Offline-v1.1.50-win-x64'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRelease, 'Z-ERP'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRelease, 'updates'), { recursive: true });
+
+    const removed = cleanupElectronBuilderArtifacts(tmpRelease);
+    assert.deepEqual(removed.sort(), ['.icon-ico', 'builder-debug.yml', 'builder-effective-config.yaml']);
+    assert.equal(fs.existsSync(path.join(tmpRelease, '.icon-ico')), false);
+    assert.equal(fs.existsSync(path.join(tmpRelease, 'builder-debug.yml')), false);
+    assert.equal(fs.existsSync(path.join(tmpRelease, 'builder-effective-config.yaml')), false);
+    assert.equal(fs.existsSync(path.join(tmpRelease, 'Z-ERP-Offline-v1.1.50-win-x64')), true);
+    assert.equal(fs.existsSync(path.join(tmpRelease, 'Z-ERP')), true);
+    assert.equal(fs.existsSync(path.join(tmpRelease, 'updates')), true);
+  } finally {
+    fs.rmSync(tmpRelease, { recursive: true, force: true });
+  }
+});
+
 if (process.env.ZS_VERIFY_ELECTRON_RUNTIME === '1') {
   test('Bundled portable runtime executables are present when ZS_VERIFY_ELECTRON_RUNTIME=1', () => {
     const runtimeDir = path.join(ROOT, 'portable/runtime');
