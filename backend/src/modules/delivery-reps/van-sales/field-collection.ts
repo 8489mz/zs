@@ -190,30 +190,36 @@ export class FieldCollectionService {
         // clientTxId was already closed as a duplicate on the server,
         // a later retry (e.g. phone lost the 200 OK) returns its
         // linked receipt idempotently with no new money or 409 loop.
-        const closedDup = await this.anyDb
-          .selectFrom('van_quarantine_resolutions')
-          .select(['matched_receipt_no', 'amount', 'customer_id', 'resolution'])
-          .where('tenant_id', '=', tenantId)
-          .where('client_tx_id', '=', payload.clientTxId)
-          .where('resolution', '=', 'closed_duplicate')
-          .executeTakeFirst()
-          .catch(() => null);
-        if (closedDup) {
-          const cust = await this.anyDb
-            .selectFrom('customers')
-            .select(['name', 'balance'])
-            .where('id', '=', closedDup.customer_id ?? payload.customerId)
-            .where('tenant_id', '=', tenantId)
-            .executeTakeFirst();
-          const currentBalance = Number(cust?.balance || 0);
-          return {
-            ok: true,
-            receiptNo: String(closedDup.matched_receipt_no || 'COL-SYNCED'),
-            amount: Number(closedDup.amount || amount),
-            customerName: cust?.name || 'العميل',
-            previousBalance: currentBalance,
-            newBalance: currentBalance,
-          };
+        if (payload.offlineCreatedAt) {
+          let closedDup: any = null;
+          try {
+            closedDup = await this.anyDb
+              .selectFrom('van_quarantine_resolutions')
+              .select(['matched_receipt_no', 'amount', 'customer_id', 'resolution'])
+              .where('tenant_id', '=', tenantId)
+              .where('client_tx_id', '=', payload.clientTxId)
+              .where('resolution', '=', 'closed_duplicate')
+              .executeTakeFirst();
+          } catch {
+            closedDup = null;
+          }
+          if (closedDup) {
+            const cust = await this.anyDb
+              .selectFrom('customers')
+              .select(['name', 'balance'])
+              .where('id', '=', closedDup.customer_id ?? payload.customerId)
+              .where('tenant_id', '=', tenantId)
+              .executeTakeFirst();
+            const currentBalance = Number(cust?.balance || 0);
+            return {
+              ok: true,
+              receiptNo: String(closedDup.matched_receipt_no || 'COL-SYNCED'),
+              amount: Number(closedDup.amount || amount),
+              customerName: cust?.name || 'العميل',
+              previousBalance: currentBalance,
+              newBalance: currentBalance,
+            };
+          }
         }
       }
 

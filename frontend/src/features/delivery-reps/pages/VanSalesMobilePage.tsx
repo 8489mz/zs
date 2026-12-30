@@ -558,6 +558,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
       {/* Quarantined / Failed Offline Outbox Banner */}
       <VanFailedOutboxBanner
         items={failedOutboxItems}
+        customers={allAvailableCustomers}
         isOnline={isOnline}
         retryingTxId={retryingTxId}
         onRetryItem={handleRetryFailedOutboxItem}

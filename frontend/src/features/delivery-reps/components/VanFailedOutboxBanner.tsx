@@ -9,28 +9,67 @@ const TYPE_LABELS: Record<OfflineOutboxItem['type'], string> = {
   load_requisition: 'إذن تحميل',
 };
 
-function formatItemSummary(item: OfflineOutboxItem): string {
+function formatOfflineWhen(iso?: string): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    return dt.toLocaleString('ar-EG-u-nu-latn', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+function formatItemSummary(
+  item: OfflineOutboxItem,
+  customerNameById?: Map<number, string>,
+): string {
   const payload = (item.payload || {}) as Record<string, unknown>;
   const parts: string[] = [];
-  if (typeof payload.customerName === 'string' && payload.customerName.trim()) {
-    parts.push(payload.customerName.trim());
+  const directName =
+    typeof payload.customerName === 'string' && payload.customerName.trim()
+      ? payload.customerName.trim()
+      : '';
+  const customerIdNum = Number(payload.customerId);
+  const resolvedName =
+    directName ||
+    (Number.isFinite(customerIdNum) && customerIdNum > 0
+      ? customerNameById?.get(customerIdNum) || ''
+      : '');
+  if (resolvedName) {
+    parts.push(`العميل: ${resolvedName}`);
   }
   const amountCandidate = payload.total ?? payload.amount ?? payload.totalAmount ?? payload.paidAmount;
   const amountNum = Number(amountCandidate);
   if (Number.isFinite(amountNum) && amountNum > 0) {
-    parts.push(amountNum.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    parts.push(
+      `${amountNum.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`,
+    );
+  }
+  const when = formatOfflineWhen(
+    typeof payload.offlineCreatedAt === 'string' && payload.offlineCreatedAt
+      ? payload.offlineCreatedAt
+      : item.createdAt,
+  );
+  if (when) {
+    parts.push(`وقت الأوفلاين: ${when}`);
   }
   return parts.join(' • ');
 }
 
 export interface VanFailedOutboxBannerProps {
   items: OfflineOutboxItem[];
+  customers?: Array<{ id: number | string; name?: string }>;
   isOnline: boolean;
   retryingTxId: string | null;
   onRetryItem: (clientTxId: string) => void | Promise<void>;
-  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
-  // close, offered only on a collection the server already proved
-  // recorded (the 409 duplicate message is on the item).
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: rep declaration to close
+  // a proven-duplicate collection or post it as a real second payment.
   onResolveDuplicate?: (
     item: OfflineOutboxItem,
     supervisorPassword: string,
@@ -41,6 +80,7 @@ export interface VanFailedOutboxBannerProps {
 
 export function VanFailedOutboxBanner({
   items,
+  customers,
   isOnline,
   retryingTxId,
   onRetryItem,
@@ -50,6 +90,14 @@ export function VanFailedOutboxBanner({
   const [resolveReason, setResolveReason] = useState('');
   const [resolveMode, setResolveMode] = useState<'close_duplicate' | 'post_second'>('close_duplicate');
   if (!items || items.length === 0) return null;
+
+  const customerNameById = new Map<number, string>();
+  for (const cust of customers || []) {
+    const idNum = Number(cust?.id);
+    if (Number.isFinite(idNum) && idNum > 0 && cust?.name) {
+      customerNameById.set(idNum, String(cust.name).trim());
+    }
+  }
 
   return (
     <section
@@ -128,7 +176,7 @@ export function VanFailedOutboxBanner({
       >
         {items.map((item) => {
           const isItemRetrying = retryingTxId === item.clientTxId;
-          const summary = formatItemSummary(item);
+          const summary = formatItemSummary(item, customerNameById);
           const errorText = item.lastError || item.errorMessage || 'تعذر ترحيل العملية إلى الخادم';
           const typeLabel = TYPE_LABELS[item.type] || item.type;
 

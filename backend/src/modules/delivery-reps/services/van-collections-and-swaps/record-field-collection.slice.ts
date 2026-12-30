@@ -691,8 +691,24 @@ export class RecordFieldCollectionSlice {
         break;
       }
       if (manualTwin) {
+        const twinCust = await this.anyDb
+          .selectFrom('customers')
+          .select(['name'])
+          .where('id', '=', payload.customerId)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst()
+          .catch(() => null);
+        const custLabel = twinCust?.name ? ` للعميل «${twinCust.name}»` : '';
+        const twinWhen = manualTwin.created_at
+          ? ` بتاريخ ${new Date(manualTwin.created_at).toLocaleString('ar-EG-u-nu-latn', {
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}`
+          : '';
         throw new AppError(
-          `يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين (${manualTwin.note || manualTwin.id}) — راجع الإدارة قبل إعادة المحاولة حتى لا يتكرر التحصيل`,
+          `يوجد تحصيل مسجل بالفعل${custLabel} بنفس المبلغ (${payload.amount}) بعد وقت التحصيل الأوفلاين${twinWhen} (${manualTwin.note || manualTwin.id}) — راجع البيانات واختر إن كانت نفس الدفعة أم دفعة ثانية حقيقية`,
           'OFFLINE_COLLECTION_POSSIBLE_DUPLICATE',
           409,
         );
