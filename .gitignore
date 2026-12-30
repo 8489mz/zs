@@ -102,3 +102,9 @@ scripts/i18n/auto-translator-bundle.cjs
 *.pem
 *.key
 activation-private*
+
+# Local scratch/log directories & editor agent worktrees
+backend-log/
+errors/
+logs/
+.claude/
