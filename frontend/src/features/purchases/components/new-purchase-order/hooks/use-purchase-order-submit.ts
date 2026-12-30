@@ -7,6 +7,7 @@ import type { useCreatePurchaseMutation } from '@/features/purchases/hooks/useCr
 import type { usePurchaseComposerCatalog } from '@/features/purchases/hooks/usePurchaseComposerCatalog';
 import type { useTranslation } from '../../../utils/i18n-purchase-prototype';
 import { addDaysLocalDateKey, todayLocalDateKey } from '@/lib/format';
+import { supplierInvoiceNoFieldError } from '../newPurchaseOrder.helpers';
 import {
   type AddressOption,
   type ContactOption,
@@ -360,6 +361,18 @@ export function usePurchaseOrderSubmit({
         showConfirmError(
           `${e?.message || 'يوجد اشتباه تكرار لفاتورة هذا المورد بنفس المبلغ.'} لو متأكد إنها فاتورة مختلفة، اضغط «تأكيد الفاتورة» مرة تانية وهيتسجل التأكيد في التدقيق.`,
         );
+        idempotencyKeyRef.current = null;
+        currentPayloadRef.current = null;
+        return;
+      }
+      // INV-PURCHASE-SAVE-ERROR-IN-FACE: a server refusal about the
+      // supplier invoice number lands on the field itself (highlight +
+      // error text + focus), not only in the toast/inline banner.
+      const invoiceNoFieldError = supplierInvoiceNoFieldError(errorCode, e?.message);
+      if (invoiceNoFieldError) {
+        setValidationErrors((current) => ({ ...current, supplierInvoiceNo: invoiceNoFieldError }));
+        showConfirmError(invoiceNoFieldError);
+        focusFirstInvalidField({ kind: 'field', field: 'supplierInvoiceNo' });
         idempotencyKeyRef.current = null;
         currentPayloadRef.current = null;
         return;

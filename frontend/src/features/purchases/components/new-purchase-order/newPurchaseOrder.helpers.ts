@@ -115,3 +115,24 @@ export const mapPurchaseProductType = (product: {
   itemKind?: string | null;
 }): 'stock' | 'service' =>
   product.itemType === 'service' || product.productType === 'service' ? 'service' : 'stock';
+
+/**
+ * INV-PURCHASE-SAVE-ERROR-IN-FACE (2026-12-30): server refusals that
+ * belong to the supplier-invoice-number field must land ON that field
+ * (red highlight + error text + focus), not only in a toast/inline
+ * banner the user may be scrolled away from. Returns the field error
+ * text for a refusal code, or null when the refusal is not about the
+ * supplier invoice number.
+ */
+export const supplierInvoiceNoFieldError = (errorCode: string, serverMessage?: string): string | null => {
+  if (errorCode === 'SUPPLIER_INVOICE_NO_REQUIRED') {
+    return 'رقم فاتورة المورد إجباري في الشراء الآجل — أدخل الرقم كما هو على فاتورة المورد.';
+  }
+  if (errorCode === 'SUPPLIER_INVOICE_NO_CONFIRMATION_REQUIRED') {
+    return 'أدخل رقم فاتورة المورد، أو أكد أن هذا الشراء النقدي بدون فاتورة مورد.';
+  }
+  if (errorCode === 'DUPLICATE_VENDOR_BILL') {
+    return serverMessage?.trim() || 'رقم فاتورة المورد مسجل بالفعل لهذا المورد.';
+  }
+  return null;
+};
