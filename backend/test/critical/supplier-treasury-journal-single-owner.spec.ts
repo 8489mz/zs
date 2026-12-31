@@ -61,7 +61,7 @@ const PINNED: Record<string, string[]> = {
   [`${ACCOUNTING}/fiscal-year-close.service.ts`]: [ENTRY_NO],
   [`${ACCOUNTING}/fiscal-year-periods.service.ts`]: [ENTRY_NO, REVERSAL_OF, REVERSED_BY],
   [`${ACCOUNTING}/forex-revaluation.service.ts`]: [ENTRY_NO, 'update journal_entries {source_id,updated_at}'],
-  [`${ACCOUNTING}/sales-returns-posting/reverse-sale-journal.ts`]: [REVERSED_BY, REVERSED_BY],
+  [`${ACCOUNTING}/sales-returns-posting/reverse-sale-journal.ts`]: [REVERSED_BY],
 
   // supplier rows created at a literal zero balance (no subledger move)
   'backend/src/modules/accounting/partner-subledger.ts': ['insert suppliers balance=0'],

@@ -110,10 +110,32 @@ export async function updateVanSaleTransferRow(
   queryable: any,
   tenantId: string,
   saleId: number,
-  patch: Record<string, unknown>,
+  fields: {
+    paymentType?: string;
+    paymentChannel?: string;
+    collectionStatus?: string | null;
+    transferReference?: string | null;
+    transferReviewStatus: string | null;
+    transferReviewedBy: number | null;
+    transferReviewedAt: any;
+    updateChannelFields?: boolean;
+  },
   opts?: { requirePendingReview?: boolean },
 ) {
-  let qb = queryable.updateTable('sales').set(patch).where('id', '=', saleId).where('tenant_id', '=', tenantId);
+  let qb = queryable
+    .updateTable('sales')
+    .set({
+      payment_type: fields.updateChannelFields ? fields.paymentType : sql`payment_type`,
+      payment_channel: fields.updateChannelFields ? fields.paymentChannel : sql`payment_channel`,
+      collection_status: fields.updateChannelFields ? fields.collectionStatus : sql`collection_status`,
+      transfer_reference: fields.updateChannelFields ? fields.transferReference : sql`transfer_reference`,
+      transfer_review_status: fields.transferReviewStatus,
+      transfer_reviewed_by: fields.transferReviewedBy,
+      transfer_reviewed_at: fields.transferReviewedAt,
+      updated_at: fields.updateChannelFields ? sql`NOW()` : sql`updated_at`,
+    })
+    .where('id', '=', saleId)
+    .where('tenant_id', '=', tenantId);
   if (opts?.requirePendingReview) {
     qb = qb.where('transfer_review_status', '=', 'pending_review');
   }
@@ -237,7 +259,18 @@ export class VanTransferReviewService {
     };
     const updated =
       kind === 'sale'
-        ? await updateVanSaleTransferRow(this.anyDb, tenantId, id, confirmSet, { requirePendingReview: true })
+        ? await updateVanSaleTransferRow(
+            this.anyDb,
+            tenantId,
+            id,
+            {
+              transferReviewStatus: 'confirmed',
+              transferReviewedBy: reviewerUserId > 0 ? reviewerUserId : null,
+              transferReviewedAt: sql`NOW()`,
+              updateChannelFields: false,
+            },
+            { requirePendingReview: true },
+          )
         : await this.anyDb
             .updateTable('customer_payments')
             .set(confirmSet)

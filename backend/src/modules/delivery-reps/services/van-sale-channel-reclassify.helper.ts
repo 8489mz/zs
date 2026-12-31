@@ -215,15 +215,14 @@ export async function reclassifyFieldSaleChannelImpl(
       : null;
 
     await updateVanSaleTransferRow(trxAny, tenantId, saleId, {
-      payment_type: newChannel,
-      payment_channel: newChannel,
-      paid_amount: nowElectronic ? amount : 0,
-      collection_status: nowElectronic ? 'settled_to_bank' : 'prepaid_by_rep',
-      transfer_reference: nextTransferRef,
-      transfer_review_status: nowElectronic ? 'pending_review' : null,
-      transfer_reviewed_by: null,
-      transfer_reviewed_at: null,
-      updated_at: sql`NOW()`,
+      paymentType: newChannel,
+      paymentChannel: newChannel,
+      collectionStatus: nowElectronic ? 'settled_to_bank' : 'prepaid_by_rep',
+      transferReference: nextTransferRef,
+      transferReviewStatus: nowElectronic ? 'pending_review' : null,
+      transferReviewedBy: null,
+      transferReviewedAt: null,
+      updateChannelFields: true,
     });
 
     await trxAny.deleteFrom('sale_payments').where('sale_id', '=', saleId).where('tenant_id', '=', tenantId).execute();

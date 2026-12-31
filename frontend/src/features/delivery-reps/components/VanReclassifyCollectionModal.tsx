@@ -107,8 +107,8 @@ export function VanReclassifyCollectionModal({ collection, target, onClose }: Pr
     setSupervisorPassword('');
   }, [targetKey, currentChannel]);
 
-  const mutation = useMutation({
-    mutationFn: () => {
+  const mutation = useMutation<{ ok: boolean }, Error, void>({
+    mutationFn: async () => {
       if (!resolvedTarget) throw new Error(isSale ? 'اختر الفاتورة أولاً' : 'اختر الدفعة أولاً');
       if (newChannel === currentChannel) throw new Error('اختر قناة مختلفة عن القناة الحالية');
       if (reason.trim().length < 3) throw new Error('سبب التعديل إجباري');

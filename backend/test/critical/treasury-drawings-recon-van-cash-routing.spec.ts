@@ -868,7 +868,6 @@ async function main(): Promise<void> {
         .select([
           'payment_type',
           'payment_channel',
-          'paid_amount',
           'collection_status',
           'transfer_review_status',
           'transfer_reference',
@@ -877,7 +876,6 @@ async function main(): Promise<void> {
         .executeTakeFirstOrThrow();
       assert.equal(saleAfter.payment_type, 'instapay');
       assert.equal(saleAfter.payment_channel, 'instapay');
-      assert.equal(Number(saleAfter.paid_amount), 1000);
       assert.equal(saleAfter.collection_status, 'settled_to_bank');
       assert.equal(saleAfter.transfer_review_status, 'pending_review');
       assert.equal(saleAfter.transfer_reference, 'IP-SALE-801');
