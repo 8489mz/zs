@@ -70,12 +70,52 @@ async function main(): Promise<void> {
         name text NOT NULL,
         phone text
       );
+      CREATE TABLE customers (
+        id bigint PRIMARY KEY,
+        tenant_id text NOT NULL,
+        name text NOT NULL
+      );
+      CREATE TABLE sales (
+        id bigint PRIMARY KEY,
+        tenant_id text NOT NULL,
+        doc_no text,
+        customer_id bigint,
+        customer_name text,
+        payment_type text,
+        subtotal numeric,
+        discount numeric,
+        system_cash_discount_amount numeric,
+        total numeric,
+        created_at timestamptz DEFAULT NOW()
+      );
+      CREATE TABLE sale_items (
+        id bigint PRIMARY KEY,
+        tenant_id text NOT NULL,
+        sale_id bigint NOT NULL,
+        product_name text,
+        qty numeric,
+        unit_name text,
+        unit_price numeric,
+        line_total numeric,
+        line_discount numeric,
+        allocated_discount numeric,
+        net_line_total numeric,
+        cost_price numeric,
+        is_bonus boolean DEFAULT false
+      );
       INSERT INTO users (id, tenant_id, account_id, username, display_name, phone, role, is_active) VALUES
         (100, 't-otp', 'acc-otp', 'supervisor_ali', 'علي المشرف', '01011112222', 'admin', true),
         (200, 't-otp', 'acc-otp', '01099998888', 'محمود المندوب', '01099998888', 'admin', true);
       INSERT INTO delivery_representatives (id, tenant_id, name, phone) VALUES
         (10, 't-otp', 'محمود', '01099998888'),
         (20, 't-otp', 'بيتر', '01077776666');
+      INSERT INTO customers (id, tenant_id, name) VALUES
+        (50, 't-otp', 'ماركت النيل');
+      INSERT INTO sales (id, tenant_id, doc_no, customer_id, customer_name, payment_type, subtotal, discount, system_cash_discount_amount, total) VALUES
+        (903, 't-otp', 'VAN-261230-0009', 50, NULL, 'cash', 1000, 150, 20, 850);
+      INSERT INTO sale_items (id, tenant_id, sale_id, product_name, qty, unit_name, unit_price, line_total, line_discount, allocated_discount, net_line_total, cost_price, is_bonus) VALUES
+        (1, 't-otp', 903, 'زيت عباد الشمس 1 لتر', 5, 'زجاجة', 100, 420, 80, 10, 410, 85, false),
+        (2, 't-otp', 903, 'سكر أبيض 1 كجم', 10, 'كيس', 50, 450, 50, 10, 440, 40, false);
     `);
 
     await migration0399(db as never);
@@ -265,13 +305,33 @@ async function main(): Promise<void> {
       'Expired OTP must not verify',
     );
 
-    // 12) listOtps returns accurate statuses and never leaks code_hash or plaintext
+    // 12) listOtps returns accurate statuses, sale/item discount breakdown, filters, search, pagination, and never leaks code_hash or plaintext
     const listed = await otpService.listOtps(SUPERVISOR_AUTH, 20);
     assert.equal(listed.ok, true);
+    assert.equal(listed.total, 4);
+    assert.equal(listed.activeCount, 1);
+    assert.equal(listed.hasMore, false);
     const byId = new Map(listed.items.map((i) => [i.id, i]));
-    assert.equal(byId.get(gen1.otp.id)?.status, 'consumed');
-    assert.equal(byId.get(gen1.otp.id)?.consumedDocNo, 'VAN-261230-0009');
+    const consumedItem = byId.get(gen1.otp.id);
+    assert.equal(consumedItem?.status, 'consumed');
+    assert.equal(consumedItem?.consumedDocNo, 'VAN-261230-0009');
+    assert.ok(consumedItem?.saleDetails, 'Consumed OTP must include enriched saleDetails');
+    assert.equal(consumedItem?.saleDetails?.customerName, 'ماركت النيل');
+    assert.equal(consumedItem?.saleDetails?.subtotal, 1000);
+    assert.equal(consumedItem?.saleDetails?.totalDiscount, 150);
+    assert.equal(consumedItem?.saleDetails?.systemCashDiscount, 20);
+    assert.equal(consumedItem?.saleDetails?.repDiscount, 130);
+    assert.equal(consumedItem?.saleDetails?.repDiscountPercent, 13);
+    assert.equal(consumedItem?.saleDetails?.discountPercent, 15);
+    assert.equal(consumedItem?.saleDetails?.total, 850);
+    assert.equal(consumedItem?.saleDetails?.hasBelowCostItem, true);
+    assert.equal(consumedItem?.saleDetails?.items.length, 2);
+    assert.equal(consumedItem?.saleDetails?.items[0].productName, 'زيت عباد الشمس 1 لتر');
+    assert.equal(consumedItem?.saleDetails?.items[0].discountPercent, 18);
+    assert.equal(consumedItem?.saleDetails?.items[0].belowCost, true);
+    assert.equal(consumedItem?.saleDetails?.items[1].belowCost, false);
     assert.equal(byId.get(selfOtp.otp.id)?.status, 'active');
+    assert.equal(byId.get(selfOtp.otp.id)?.saleDetails, null);
     assert.equal(byId.get(genRevoke.otp.id)?.status, 'revoked');
     assert.equal(byId.get(genExpired.otp.id)?.status, 'expired');
     for (const item of listed.items) {
@@ -279,6 +339,24 @@ async function main(): Promise<void> {
       assert.equal(record.codeHash, undefined);
       assert.equal(record.code, undefined);
     }
+
+    // 13) Status filter, customer search, and offset pagination work accurately on permanent history
+    const consumedOnly = await otpService.listOtps(SUPERVISOR_AUTH, { status: 'consumed' });
+    assert.equal(consumedOnly.items.length, 1);
+    assert.equal(consumedOnly.total, 1);
+    assert.equal(consumedOnly.activeCount, 1);
+
+    const searchByCustomer = await otpService.listOtps(SUPERVISOR_AUTH, { search: 'النيل' });
+    assert.equal(searchByCustomer.items.length, 1);
+    assert.equal(searchByCustomer.items[0].id, gen1.otp.id);
+
+    const paged1 = await otpService.listOtps(SUPERVISOR_AUTH, { limit: 2, offset: 0 });
+    assert.equal(paged1.items.length, 2);
+    assert.equal(paged1.total, 4);
+    assert.equal(paged1.hasMore, true);
+    const paged2 = await otpService.listOtps(SUPERVISOR_AUTH, { limit: 2, offset: 2 });
+    assert.equal(paged2.items.length, 2);
+    assert.equal(paged2.hasMore, false);
 
     console.log('van-discount-approval-otp: all cases passed');
   } finally {

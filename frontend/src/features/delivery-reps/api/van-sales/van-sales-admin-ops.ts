@@ -11,6 +11,7 @@ import type {
   SupervisorRouteKpiSummary,
   VehicleDriverShiftRecord,
 } from './van-sales-types-c';
+import type { VanDiscountOtpListResponse } from './van-sales-types-d';
 
 export interface VanTransferReviewItem { kind: 'sale'|'collection'; id: number; docNo: string|null; amount: number; paymentChannel: string|null; transferReference: string|null; customerId: number|null; customerName: string|null; repId: number|null; repName: string|null; tripId: number|null; createdAt: string|null; transferReviewStatus?: string|null; transferReviewedAt?: string|null; }
 export interface VanCustomerLocationState { customerId: number; customerName?: string; confirmedLat: number|null; confirmedLng: number|null; source: string|null; confirmedAt: string|null; observationCount: number; observations: Array<{id:number;lat:number;lng:number;source:string;repId:number|null;repName?:string|null;tripId?:number|null;saleId:number|null;visitId:number|null;observedAt:string}>; }
@@ -270,29 +271,29 @@ export const vanAdminOpsApi = {
   },
   resetCustomerLocation: async (customerId: number) => http<{ok:boolean;reset:boolean}>(`/api/van-sales/admin/customers/${customerId}/location/reset`, { method: 'POST' }),
 
-  listDiscountApprovalOtps: async (limit = 30) =>
-    http<{
-      ok: boolean;
-      items: Array<{
-        id: number;
-        codeHint: string;
-        scope: string;
-        repId: number | null;
-        repName: string | null;
-        reason: string | null;
-        createdByUserId: number;
-        createdByName: string;
-        expiresAt: string;
-        consumedAt: string | null;
-        consumedSaleId: number | null;
-        consumedDocNo: string | null;
-        consumedRepId: number | null;
-        consumedRepName: string | null;
-        revokedAt: string | null;
-        createdAt: string;
-        status: 'active' | 'consumed' | 'revoked' | 'expired';
-      }>;
-    }>(`/api/van-sales/admin/discount-otps?limit=${limit}`),
+  listDiscountApprovalOtps: async (
+    params?:
+      | number
+      | {
+          limit?: number;
+          offset?: number;
+          status?: 'all' | 'active' | 'consumed' | 'revoked' | 'expired';
+          search?: string;
+        },
+  ) => {
+    const query = new URLSearchParams();
+    if (typeof params === 'number') {
+      query.set('limit', String(params));
+    } else if (params) {
+      if (params.limit != null) query.set('limit', String(params.limit));
+      if (params.offset != null && params.offset > 0) query.set('offset', String(params.offset));
+      if (params.status && params.status !== 'all') query.set('status', params.status);
+      if (params.search && params.search.trim()) query.set('search', params.search.trim());
+    } else {
+      query.set('limit', '30');
+    }
+    return http<VanDiscountOtpListResponse>(`/api/van-sales/admin/discount-otps?${query.toString()}`);
+  },
 
   generateDiscountApprovalOtp: async (payload: { repId?: number; ttlMinutes?: number; reason?: string }) =>
     http<{

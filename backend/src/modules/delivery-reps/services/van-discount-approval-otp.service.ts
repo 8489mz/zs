@@ -9,6 +9,9 @@ import { createPasswordRecord, verifyPassword } from '../../../core/auth/utils/p
 import { AUDIT_EVENT_CODES, AuditService } from '../../../core/audit/audit.service';
 import { AppError } from '../../../common/errors/app-error';
 import type { CreateDiscountApprovalOtpDto } from '../dto/van-discount-otp.dto';
+import { loadConsumedOtpSaleDetailsMap, type DiscountOtpSaleDetails } from './van-discount-otp-sale-details.helper';
+
+export type { DiscountOtpSaleDetails, DiscountOtpSaleItemDetail } from './van-discount-otp-sale-details.helper';
 
 export const DISCOUNT_OTP_DEFAULT_TTL_MINUTES = 15;
 export const DISCOUNT_OTP_MIN_TTL_MINUTES = 5;
@@ -42,6 +45,15 @@ export interface DiscountOtpListItem {
   revokedAt: string | null;
   createdAt: string;
   status: 'active' | 'consumed' | 'revoked' | 'expired';
+  saleDetails: DiscountOtpSaleDetails | null;
+}
+
+export interface ListDiscountOtpsOptions {
+  limit?: number;
+  offset?: number;
+  status?: 'all' | 'active' | 'consumed' | 'revoked' | 'expired';
+  search?: string;
+  now?: Date;
 }
 
 export function deriveDiscountOtpStatus(
@@ -276,11 +288,153 @@ export class VanDiscountApprovalOtpService {
     };
   }
 
-  async listOtps(auth: AuthContext, limit = 30, options?: { now?: Date }) {
+  async listOtps(
+    auth: AuthContext,
+    limitOrOptions: number | ListDiscountOtpsOptions = 30,
+    legacyOptions?: { now?: Date },
+  ) {
     const scope = requireTenantScope(auth);
-    const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
-    const now = options?.now ?? new Date();
-    const rows = await this.db
+    const opts: ListDiscountOtpsOptions =
+      typeof limitOrOptions === 'number' ? { limit: limitOrOptions, now: legacyOptions?.now } : limitOrOptions || {};
+    const safeLimit = Math.max(1, Math.min(100, Number(opts.limit) || 30));
+    const safeOffset = Math.max(0, Math.floor(Number(opts.offset) || 0));
+    const statusFilter =
+      opts.status === 'active' || opts.status === 'consumed' || opts.status === 'revoked' || opts.status === 'expired'
+        ? opts.status
+        : 'all';
+    const rawSearch = String(opts.search || '').trim();
+    const searchPattern = rawSearch ? `%${rawSearch}%` : null;
+    const now = opts.now ?? legacyOptions?.now ?? new Date();
+
+    const applyFilters = <Q extends ReturnType<typeof this.buildListBaseQuery>>(query: Q): Q => {
+      let filtered = query;
+      if (statusFilter === 'active') {
+        filtered = filtered
+          .where('o.consumed_at', 'is', null)
+          .where('o.revoked_at', 'is', null)
+          .where('o.expires_at', '>', now) as Q;
+      } else if (statusFilter === 'consumed') {
+        filtered = filtered.where('o.consumed_at', 'is not', null) as Q;
+      } else if (statusFilter === 'revoked') {
+        filtered = filtered.where('o.consumed_at', 'is', null).where('o.revoked_at', 'is not', null) as Q;
+      } else if (statusFilter === 'expired') {
+        filtered = filtered
+          .where('o.consumed_at', 'is', null)
+          .where('o.revoked_at', 'is', null)
+          .where('o.expires_at', '<=', now) as Q;
+      }
+
+      if (searchPattern) {
+        filtered = filtered.where((eb) =>
+          eb.or([
+            sql<boolean>`coalesce(o.consumed_doc_no, '') ilike ${searchPattern}`,
+            sql<boolean>`coalesce(o.reason, '') ilike ${searchPattern}`,
+            sql<boolean>`coalesce(o.code_hint, '') ilike ${searchPattern}`,
+            sql<boolean>`coalesce(o.created_by_name, '') ilike ${searchPattern}`,
+            sql<boolean>`coalesce(br.name, '') ilike ${searchPattern}`,
+            sql<boolean>`coalesce(cr.name, '') ilike ${searchPattern}`,
+            sql<boolean>`exists (
+              select 1 from sales s
+              left join customers c on c.id = s.customer_id and c.tenant_id = s.tenant_id
+              where s.id = o.consumed_sale_id
+                and s.tenant_id = o.tenant_id
+                and (
+                  coalesce(s.customer_name, '') ilike ${searchPattern}
+                  or coalesce(c.name, '') ilike ${searchPattern}
+                )
+            )`,
+          ]),
+        ) as Q;
+      }
+      return filtered;
+    };
+
+    const [rows, totalRow, activeCountRow] = await Promise.all([
+      applyFilters(this.buildListBaseQuery(scope.tenantId))
+        .select([
+          'o.id',
+          'o.code_hint as codeHint',
+          'o.scope',
+          'o.rep_id as repId',
+          'br.name as repName',
+          'o.reason',
+          'o.created_by_user_id as createdByUserId',
+          'o.created_by_name as createdByName',
+          'o.expires_at as expiresAt',
+          'o.consumed_at as consumedAt',
+          'o.consumed_sale_id as consumedSaleId',
+          'o.consumed_doc_no as consumedDocNo',
+          'o.consumed_rep_id as consumedRepId',
+          'cr.name as consumedRepName',
+          'o.revoked_at as revokedAt',
+          'o.created_at as createdAt',
+        ])
+        .orderBy('o.id', 'desc')
+        .limit(safeLimit)
+        .offset(safeOffset)
+        .execute(),
+      applyFilters(this.buildListBaseQuery(scope.tenantId))
+        .select(sql<number>`count(*)::int`.as('cnt'))
+        .executeTakeFirst(),
+      this.db
+        .selectFrom('van_discount_approval_otps')
+        .select(sql<number>`count(*)::int`.as('cnt'))
+        .where('tenant_id', '=', scope.tenantId)
+        .where('consumed_at', 'is', null)
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', now)
+        .executeTakeFirst(),
+    ]);
+
+    const consumedSaleIds = (rows || [])
+      .map((r) => (r.consumedSaleId != null ? Number(r.consumedSaleId) : 0))
+      .filter((id) => id > 0);
+    const saleDetailsMap = await loadConsumedOtpSaleDetailsMap(this.db, scope.tenantId, consumedSaleIds);
+
+    const items: DiscountOtpListItem[] = (rows || []).map((r) => {
+      const consumedSaleId = r.consumedSaleId != null ? Number(r.consumedSaleId) : null;
+      return {
+        id: Number(r.id),
+        codeHint: String(r.codeHint || ''),
+        scope: String(r.scope || 'van_discount'),
+        repId: r.repId != null ? Number(r.repId) : null,
+        repName: r.repName ? String(r.repName) : null,
+        reason: r.reason ? String(r.reason) : null,
+        createdByUserId: Number(r.createdByUserId),
+        createdByName: String(r.createdByName || ''),
+        expiresAt: r.expiresAt instanceof Date ? r.expiresAt.toISOString() : String(r.expiresAt),
+        consumedAt: r.consumedAt
+          ? r.consumedAt instanceof Date
+            ? r.consumedAt.toISOString()
+            : String(r.consumedAt)
+          : null,
+        consumedSaleId,
+        consumedDocNo: r.consumedDocNo ? String(r.consumedDocNo) : null,
+        consumedRepId: r.consumedRepId != null ? Number(r.consumedRepId) : null,
+        consumedRepName: r.consumedRepName ? String(r.consumedRepName) : null,
+        revokedAt: r.revokedAt ? (r.revokedAt instanceof Date ? r.revokedAt.toISOString() : String(r.revokedAt)) : null,
+        createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+        status: deriveDiscountOtpStatus(
+          { consumed_at: r.consumedAt, revoked_at: r.revokedAt, expires_at: r.expiresAt },
+          now,
+        ),
+        saleDetails: consumedSaleId != null ? (saleDetailsMap.get(consumedSaleId) ?? null) : null,
+      };
+    });
+
+    const total = Number(totalRow?.cnt ?? items.length);
+    const activeCount = Number(activeCountRow?.cnt ?? 0);
+    return {
+      ok: true as const,
+      items,
+      total,
+      hasMore: safeOffset + items.length < total,
+      activeCount,
+    };
+  }
+
+  private buildListBaseQuery(tenantId: string) {
+    return this.db
       .selectFrom('van_discount_approval_otps as o')
       .leftJoin('delivery_representatives as br', (join) =>
         join.onRef('br.id', '=', 'o.rep_id').onRef('br.tenant_id', '=', 'o.tenant_id'),
@@ -288,57 +442,7 @@ export class VanDiscountApprovalOtpService {
       .leftJoin('delivery_representatives as cr', (join) =>
         join.onRef('cr.id', '=', 'o.consumed_rep_id').onRef('cr.tenant_id', '=', 'o.tenant_id'),
       )
-      .select([
-        'o.id',
-        'o.code_hint as codeHint',
-        'o.scope',
-        'o.rep_id as repId',
-        'br.name as repName',
-        'o.reason',
-        'o.created_by_user_id as createdByUserId',
-        'o.created_by_name as createdByName',
-        'o.expires_at as expiresAt',
-        'o.consumed_at as consumedAt',
-        'o.consumed_sale_id as consumedSaleId',
-        'o.consumed_doc_no as consumedDocNo',
-        'o.consumed_rep_id as consumedRepId',
-        'cr.name as consumedRepName',
-        'o.revoked_at as revokedAt',
-        'o.created_at as createdAt',
-      ])
-      .where('o.tenant_id', '=', scope.tenantId)
-      .orderBy('o.id', 'desc')
-      .limit(safeLimit)
-      .execute();
-
-    const items: DiscountOtpListItem[] = (rows || []).map((r) => ({
-      id: Number(r.id),
-      codeHint: String(r.codeHint || ''),
-      scope: String(r.scope || 'van_discount'),
-      repId: r.repId != null ? Number(r.repId) : null,
-      repName: r.repName ? String(r.repName) : null,
-      reason: r.reason ? String(r.reason) : null,
-      createdByUserId: Number(r.createdByUserId),
-      createdByName: String(r.createdByName || ''),
-      expiresAt: r.expiresAt instanceof Date ? r.expiresAt.toISOString() : String(r.expiresAt),
-      consumedAt: r.consumedAt
-        ? r.consumedAt instanceof Date
-          ? r.consumedAt.toISOString()
-          : String(r.consumedAt)
-        : null,
-      consumedSaleId: r.consumedSaleId != null ? Number(r.consumedSaleId) : null,
-      consumedDocNo: r.consumedDocNo ? String(r.consumedDocNo) : null,
-      consumedRepId: r.consumedRepId != null ? Number(r.consumedRepId) : null,
-      consumedRepName: r.consumedRepName ? String(r.consumedRepName) : null,
-      revokedAt: r.revokedAt ? (r.revokedAt instanceof Date ? r.revokedAt.toISOString() : String(r.revokedAt)) : null,
-      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
-      status: deriveDiscountOtpStatus(
-        { consumed_at: r.consumedAt, revoked_at: r.revokedAt, expires_at: r.expiresAt },
-        now,
-      ),
-    }));
-
-    return { ok: true as const, items };
+      .where('o.tenant_id', '=', tenantId);
   }
 
   async revokeOtp(auth: AuthContext, id: number, options?: { now?: Date }) {

@@ -169,3 +169,69 @@ export interface VanFraudRadarSummaryResponse {
   repProfiles: VanRepRiskProfile[];
   recentEvents: VanFraudRadarEvent[];
 }
+
+export interface VanDiscountOtpSaleItemDetail {
+  productName: string;
+  qty: number;
+  unitName: string;
+  unitPrice: number;
+  lineGross: number;
+  lineDiscount: number;
+  allocatedDiscount: number;
+  totalDiscount: number;
+  discountPercent: number;
+  netLineTotal: number;
+  costLineTotal: number;
+  belowCost: boolean;
+  isBonus: boolean;
+}
+
+export interface VanDiscountOtpSaleDetails {
+  saleId: number;
+  docNo: string;
+  customerId: number | null;
+  customerName: string;
+  paymentType: string;
+  createdAt: string | null;
+  subtotal: number;
+  totalDiscount: number;
+  systemCashDiscount: number;
+  repDiscount: number;
+  discountPercent: number;
+  repDiscountPercent: number;
+  priceCutAmount: number;
+  total: number;
+  discountScope: 'line' | 'invoice' | 'mixed' | 'price_override' | 'below_cost' | 'none';
+  hasBelowCostItem: boolean;
+  itemsCount: number;
+  items: VanDiscountOtpSaleItemDetail[];
+}
+
+export interface VanDiscountOtpListItem {
+  id: number;
+  codeHint: string;
+  scope: string;
+  repId: number | null;
+  repName: string | null;
+  reason: string | null;
+  createdByUserId: number;
+  createdByName: string;
+  expiresAt: string;
+  consumedAt: string | null;
+  consumedSaleId: number | null;
+  consumedDocNo: string | null;
+  consumedRepId: number | null;
+  consumedRepName: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  status: 'active' | 'consumed' | 'revoked' | 'expired';
+  saleDetails?: VanDiscountOtpSaleDetails | null;
+}
+
+export interface VanDiscountOtpListResponse {
+  ok: boolean;
+  items: VanDiscountOtpListItem[];
+  total?: number;
+  hasMore?: boolean;
+  activeCount?: number;
+}
