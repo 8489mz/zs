@@ -68,6 +68,7 @@ export function ReportsWorkspace({ currentSection }: { currentSection: ReportsSe
         discountedOnly={controller.discountedOnly}
         onDiscountedOnlyChange={controller.onDiscountedOnlyChange}
         scopeFiltered={controller.scopeFiltered}
+        balancesScoped={controller.balancesScoped}
         accountingCashMovement={controller.accountingCashMovement}
         accountingCashMovementLoading={controller.accountingCashMovementLoading}
         accountingReceivablesPayables={controller.accountingReceivablesPayables}

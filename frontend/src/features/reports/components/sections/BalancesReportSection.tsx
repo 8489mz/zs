@@ -24,14 +24,19 @@ export function BalancesReportSection({
   onBalancesPageSizeChange,
   onBalancesFiltersReset,
   accountingReceivablesPayablesLoading,
-}: Pick<ReportsSectionContentProps, 'balancesQuery' | 'accountingReceivablesPayables' | 'accountingReceivablesPayablesLoading' | 'exportCustomerBalances' | 'printCustomerBalances' | 'balancesSearch' | 'onBalancesSearchChange' | 'balancesFilter' | 'onBalancesFilterChange' | 'onBalancesPageChange' | 'onBalancesPageSizeChange' | 'onBalancesFiltersReset'>) {
+  balancesScoped,
+}: Pick<ReportsSectionContentProps, 'balancesScoped' | 'balancesQuery' | 'accountingReceivablesPayables' | 'accountingReceivablesPayablesLoading' | 'exportCustomerBalances' | 'printCustomerBalances' | 'balancesSearch' | 'onBalancesSearchChange' | 'balancesFilter' | 'onBalancesFilterChange' | 'onBalancesPageChange' | 'onBalancesPageSizeChange' | 'onBalancesFiltersReset'>) {
   const { t } = useTranslation();
   const rows = balancesQuery.data?.rows || [];
   const pagination = balancesQuery.data?.pagination;
   const summary = balancesQuery.data?.summary;
   const totals = accountingReceivablesPayables?.totals;
+  // INV-BALANCES-REP-VEHICLE-SCOPE: scoped view reads customer money
+  // from the scoped balances summary; supplier totals stay tenant-wide
+  // and are labelled as such.
+  const customerReceivables = balancesScoped ? summary?.totalBalance ?? 0 : totals?.customerReceivables ?? summary?.totalBalance ?? 0;
   const suppliers = accountingReceivablesPayables?.suppliers || [];
-  const netPosition = totals?.netPosition ?? 0;
+  const netPosition = balancesScoped ? customerReceivables - (totals?.supplierPayables || 0) : totals?.netPosition ?? 0;
   const netPositionLabel = netPosition >= 0 ? 'صافي لصالحك' : 'صافي التزامات عليك';
   /* INV-REPORTS-PARTIAL-TOTALS: the money cards read the receivables /
   payables source AND the balances summary through `??` fallbacks, so
@@ -40,7 +45,7 @@ export function BalancesReportSection({
   const cardsLoading = balancesQuery.isLoading || accountingReceivablesPayablesLoading;
   const values = [
     summary?.totalItems || 0,
-    totals?.customerReceivables ?? summary?.totalBalance ?? 0,
+    customerReceivables,
     totals?.supplierPayables || 0,
     Math.abs(netPosition),
     summary?.overLimit || 0,
@@ -74,9 +79,9 @@ export function BalancesReportSection({
         emptyAction={<Button variant="secondary" onClick={onBalancesFiltersReset}>{t('reports.sections.balances_report_section.s7', "إعادة الضبط")}</Button>}
       >
         <div className="reports-spotlight-grid section-spotlight-grid compact-spotlight-grid balances-spotlight-grid">
-          <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.balances_report_section.s8', "مستحق من العملاء")} value={totals?.customerReceivables ?? summary?.totalBalance ?? 0} helper={t('reports.sections.balances_report_section.s9', "مبالغ لم تحصل بعد")} tone="warning" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(totals?.customerReceivables ?? summary?.totalBalance ?? 0, values)} />
-          <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.balances_report_section.s10', "مستحق للموردين")} value={totals?.supplierPayables || 0} helper={t('reports.sections.balances_report_section.s11', "التزامات على المنشأة")} tone="danger" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(totals?.supplierPayables || 0, values)} />
-          <ReportMetricCard isLoading={cardsLoading} label={netPositionLabel} value={Math.abs(netPosition)} helper={t('reports.sections.balances_report_section.s12', "الفرق بين مستحقات العملاء والموردين")} tone={netPosition >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(Math.abs(netPosition), values)} />
+          <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.balances_report_section.s8', "مستحق من العملاء")} value={customerReceivables} helper={balancesScoped ? "عملاء النطاق المختار فقط" : t('reports.sections.balances_report_section.s9', "مبالغ لم تحصل بعد")} tone="warning" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(customerReceivables, values)} />
+          <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.balances_report_section.s10', "مستحق للموردين")} value={totals?.supplierPayables || 0} helper={balancesScoped ? "كل الشركة — غير مفلترة بالمخزن" : t('reports.sections.balances_report_section.s11', "التزامات على المنشأة")} tone="danger" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(totals?.supplierPayables || 0, values)} />
+          <ReportMetricCard isLoading={cardsLoading} label={netPositionLabel} value={Math.abs(netPosition)} helper={balancesScoped ? "عملاء النطاق ناقص موردي كل الشركة" : t('reports.sections.balances_report_section.s12', "الفرق بين مستحقات العملاء والموردين")} tone={netPosition >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(Math.abs(netPosition), values)} />
           <ReportMetricCard isLoading={balancesQuery.isLoading} label={t('reports.sections.balances_report_section.s13', "عدد العملاء")} value={summary?.totalItems || 0} helper={t('reports.sections.balances_report_section.s14', "ضمن النطاق الحالي")} tone="primary" progress={relativePercent(summary?.totalItems || 0, values)} />
         </div>
         <div className="toolbar-grid compact-toolbar-grid">

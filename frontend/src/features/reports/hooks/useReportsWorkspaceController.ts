@@ -73,7 +73,7 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
     enabled: currentSection === 'inventory' && state.inventoryFilter === 'dead',
     retry: false,
   });
-  const balancesQuery = useCustomerBalancesPage({ page: state.balancesPage, pageSize: state.balancesPageSize, search: state.balancesSearch, filter: state.balancesFilter }, { enabled: ['overview', 'balances'].includes(currentSection) });
+  const balancesQuery = useCustomerBalancesPage({ page: state.balancesPage, pageSize: state.balancesPageSize, search: state.balancesSearch, filter: state.balancesFilter, ...(state.submittedLocationId !== 'all' ? { locationId: Number(state.submittedLocationId) } : {}) }, { enabled: ['overview', 'balances'].includes(currentSection) });
   const employeesQuery = useEmployeeReportsPage({
     page: state.employeesPage,
     pageSize: state.employeesPageSize,
@@ -99,6 +99,7 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
     submittedRange: state.submittedRange,
     report,
     scopeFiltered,
+    balancesScoped: state.submittedLocationId !== 'all',
     accountingFinancialSummary: accountingFinancialSummaryQuery.data ?? null,
     accountingCashMovement: accountingCashMovementQuery.data ?? null,
     accountingReceivablesPayables: accountingReceivablesPayablesQuery.data ?? null,
@@ -206,6 +207,7 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
     discountedOnly: state.discountedOnly,
     onDiscountedOnlyChange: state.setDiscountedOnly,
     scopeFiltered,
+    balancesScoped: state.submittedLocationId !== 'all',
     ...actions,
   };
 }
