@@ -13,6 +13,7 @@ import { useDashboardOverview, clearDashboardCache } from '@/features/dashboard/
 import { useManagerActions } from '@/features/dashboard/hooks/useManagerActions';
 import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { DashboardExecutiveHero } from '@/features/dashboard/components/DashboardExecutiveHero';
+import { DashboardOpenShiftBanner } from '@/features/dashboard/components/DashboardOpenShiftBanner';
 import { ExecutiveBiGrid } from '@/features/dashboard/components/ExecutiveBiGrid';
 import { DashboardDailyBrief } from '@/features/dashboard/components/DashboardDailyBrief';
 import { DashboardDailyDecisionGrid } from '@/features/dashboard/components/DashboardDailyDecisionGrid';
@@ -271,6 +272,8 @@ export function DashboardPage() {
         <TenantQuickStartChecklist />
         <SmartDemoOnboardingBanner />
 
+        <DashboardOpenShiftBanner todayWindow={overview.data.todayWindow} />
+
         {/* 1. البانر التنفيذي والترحيب الذكي */}
         <DashboardExecutiveHero
           salesTrend={Array.isArray(overview.data.trends?.sales) ? overview.data.trends.sales : undefined}
@@ -279,6 +282,7 @@ export function DashboardPage() {
           todaySalesCount={Number(stats.todaySalesCount || 0)}
           treasuryNet={Number(summary.treasury?.net || 0)}
           totalStockAlerts={totalStockAlerts}
+          todayWindow={overview.data.todayWindow}
         />
 
         {/* 2. لوحات ذكاء الأعمال والرسوم البيانية المتقدمة (Executive BI Charts) */}
@@ -306,7 +310,18 @@ export function DashboardPage() {
             )}
 
             {/* أعلى الأصناف مبيعاً اليوم */}
-            <FormSection title={t('dashboard.top_selling_today', 'أعلى أصناف اليوم مبيعاً')} description={t('dashboard.top_selling_subtitle', 'الأصناف الأكثر طلباً وحركة خلال فواتير اليوم.')} actions={<span className="nav-pill">{t('dashboard.today', 'اليوم')}</span>} className="dashboard-premium-card">
+            <FormSection
+              title={t('dashboard.top_selling_today', 'أعلى أصناف اليوم مبيعاً')}
+              description={t('dashboard.top_selling_subtitle', 'الأصناف الأكثر طلباً وحركة خلال فواتير اليوم.')}
+              actions={
+                <span className="nav-pill">
+                  {overview.data.todayWindow?.extendedByOpenShift
+                    ? t('dashboard.open_shift', 'الوردية المفتوحة')
+                    : t('dashboard.today', 'اليوم')}
+                </span>
+              }
+              className="dashboard-premium-card"
+            >
               {topToday.length ? (
                 <div
                   className="top-selling-grid"

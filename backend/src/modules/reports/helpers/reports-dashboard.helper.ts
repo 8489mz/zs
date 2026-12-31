@@ -97,6 +97,41 @@ export function resolveOpenShiftTodayWindow(
   return { start: openShiftOpenedAt, end: today.end, extended: true };
 }
 
+export type DashboardTodayWindowMeta = {
+  extendedByOpenShift: boolean;
+  openShiftOpenedAt: string | null;
+  openShiftAgeHours: number | null;
+  isStaleOpenShift: boolean;
+};
+
+const STALE_OPEN_SHIFT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Surfaces why "today" dashboard figures include prior-day sales when
+ * INV-HOME-PROFITS-OPEN-SHIFT extends the window back to an open shift,
+ * and flags shifts left open for 24+ hours so owners spot forgotten shifts.
+ */
+export function buildTodayWindowMeta(
+  todayWindow: OpenShiftTodayWindow,
+  now: Date = new Date(),
+): DashboardTodayWindowMeta {
+  if (!todayWindow.extended) {
+    return {
+      extendedByOpenShift: false,
+      openShiftOpenedAt: null,
+      openShiftAgeHours: null,
+      isStaleOpenShift: false,
+    };
+  }
+  const ageMs = Math.max(0, now.getTime() - todayWindow.start.getTime());
+  return {
+    extendedByOpenShift: true,
+    openShiftOpenedAt: todayWindow.start.toISOString(),
+    openShiftAgeHours: Math.floor(ageMs / (60 * 60 * 1000)),
+    isStaleOpenShift: ageMs >= STALE_OPEN_SHIFT_MS,
+  };
+}
+
 export type TodayWindowTotals = {
   salesCount: number;
   salesAmount: number;
@@ -417,6 +452,7 @@ type DashboardOverviewPayloadInput = {
   todayOperations: ReturnType<typeof buildTodayOperationsSnapshot>;
   trends: { sales: TrendPoint[]; purchases: TrendPoint[] };
   activeOffers: number;
+  todayWindow?: DashboardTodayWindowMeta;
 };
 
 export function buildDashboardSummary({
@@ -585,9 +621,16 @@ export function buildDashboardOverviewPayload({
   todayOperations,
   trends,
   activeOffers,
+  todayWindow,
 }: DashboardOverviewPayloadInput): Record<string, unknown> {
   return {
     range,
+    todayWindow: todayWindow ?? {
+      extendedByOpenShift: false,
+      openShiftOpenedAt: null,
+      openShiftAgeHours: null,
+      isStaleOpenShift: false,
+    },
     summary: buildDashboardSummary({
       summary,
       productsCount,
