@@ -13,7 +13,8 @@ import {
 } from 'recharts';
 import { formatCurrency } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth-store';
-import type { DashboardTrendPoint } from '@/features/dashboard/api/dashboard.types';
+import type { DashboardTodayWindowMeta, DashboardTrendPoint } from '@/features/dashboard/api/dashboard.types';
+import { formatOpenShiftSinceLabel } from '@/features/dashboard/components/DashboardOpenShiftBanner';
 
 interface DashboardExecutiveHeroProps {
   salesTrend?: DashboardTrendPoint[];
@@ -22,6 +23,7 @@ interface DashboardExecutiveHeroProps {
   todaySalesCount: number;
   treasuryNet: number;
   totalStockAlerts: number;
+  todayWindow?: DashboardTodayWindowMeta;
 }
 
 const THEME_STORAGE_KEY = 'dashboard_hero_card_theme';
@@ -43,6 +45,7 @@ export function DashboardExecutiveHero({
   todaySalesCount,
   treasuryNet,
   totalStockAlerts,
+  todayWindow,
 }: DashboardExecutiveHeroProps) {
   const { t: __t } = useTranslation();
   const { t, i18n } = useTranslation();
@@ -174,6 +177,14 @@ export function DashboardExecutiveHero({
   }, [salesTrend, purchasesTrend, todaySalesAmount, timeframe]);
 
   const isDark = themeMode === 'dark';
+  const isOpenShiftExtended = Boolean(todayWindow?.extendedByOpenShift);
+  const openShiftSinceLabel = useMemo(
+    () => (isOpenShiftExtended ? formatOpenShiftSinceLabel(todayWindow?.openShiftOpenedAt, isEn) : ''),
+    [isOpenShiftExtended, todayWindow?.openShiftOpenedAt, isEn],
+  );
+  const shiftScopeColor = todayWindow?.isStaleOpenShift
+    ? (isDark ? '#fbbf24' : '#b45309')
+    : (isDark ? '#94a3b8' : '#64748b');
 
   return (
     <section
@@ -373,8 +384,15 @@ export function DashboardExecutiveHero({
             }}
           >
             <div className="dashboard-hero-kpi-title" style={{ fontSize: '0.73rem', color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, marginBottom: '3px' }}>
-              {t('dashboard.today_sales', 'مبيعات اليوم')}
+              {isOpenShiftExtended
+                ? (isEn ? 'Open Shift Sales' : 'مبيعات الوردية المفتوحة')
+                : t('dashboard.today_sales', 'مبيعات اليوم')}
             </div>
+            {openShiftSinceLabel && (
+              <div style={{ fontSize: '0.62rem', color: shiftScopeColor, fontWeight: 600, marginBottom: '3px' }}>
+                {openShiftSinceLabel}
+              </div>
+            )}
             <div className="dashboard-hero-kpi-value-row" style={{ display: 'inline-flex', alignItems: 'baseline', gap: '4px', justifyContent: 'center' }}>
               <strong className="dashboard-hero-kpi-value" style={{ fontSize: '1.05rem', color: isDark ? '#ffffff' : '#0f172a', fontWeight: 800 }}>
                 {formatCurrency(todaySalesAmount)}
@@ -406,8 +424,15 @@ export function DashboardExecutiveHero({
             }}
           >
             <div className="dashboard-hero-kpi-title" style={{ fontSize: '0.73rem', color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, marginBottom: '3px' }}>
-              {t('dashboard.today_invoices', 'فواتير اليوم')}
+              {isOpenShiftExtended
+                ? (isEn ? 'Open Shift Invoices' : 'فواتير الوردية المفتوحة')
+                : t('dashboard.today_invoices', 'فواتير اليوم')}
             </div>
+            {openShiftSinceLabel && (
+              <div style={{ fontSize: '0.62rem', color: shiftScopeColor, fontWeight: 600, marginBottom: '3px' }}>
+                {openShiftSinceLabel}
+              </div>
+            )}
             <div className="dashboard-hero-kpi-value-row" style={{ display: 'inline-flex', alignItems: 'baseline', gap: '4px', justifyContent: 'center' }}>
               <strong className="dashboard-hero-kpi-value" style={{ fontSize: '1.05rem', color: isDark ? '#ffffff' : '#0f172a', fontWeight: 800 }}>
                 {todaySalesCount}

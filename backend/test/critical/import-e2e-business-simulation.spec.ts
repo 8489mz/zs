@@ -2194,11 +2194,18 @@ async function runBusinessSimulation() {
   assert.equal(Number(lotP2Check.remaining_quantity), 500);
 
   // Generate profit reports and verify complete isolation
-  const simYear = new Date().getUTCFullYear();
-  const simYearStart = new Date(Date.UTC(simYear, 0, 1, 0, 0, 0, 0));
-  const simYearEnd = new Date(Date.UTC(simYear, 11, 31, 23, 59, 59, 999));
-  const p1Profit = await importService.generatePeriodProfitReport(tenantId, simYearStart, simYearEnd, project.id);
-  const p2Profit = await importService.generatePeriodProfitReport(tenantId, simYearStart, simYearEnd, project2.id);
+  const p1Profit = await importService.generatePeriodProfitReport(
+    tenantId,
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
+    project.id,
+  );
+  const p2Profit = await importService.generatePeriodProfitReport(
+    tenantId,
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
+    project2.id,
+  );
 
   assert.equal(p1Profit.data.profitAttributionVerified, true);
   assert.ok(p1Profit.data.grossSalesRevenue > 0, 'Project 1 must reflect its allocated sales');
@@ -2296,8 +2303,8 @@ async function runBusinessSimulation() {
   console.log('Step 29: Partner Settlement & Verified Profit Payout (Maker-Checker)...');
   const finalProfitReport = await importService.generatePeriodProfitReport(
     tenantId,
-    simYearStart,
-    simYearEnd,
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
     project.id,
   );
   assert.equal(finalProfitReport.data.profitAttributionVerified, true);

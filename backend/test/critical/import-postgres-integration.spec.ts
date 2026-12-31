@@ -1859,11 +1859,10 @@ async function runTests() {
       .executeTakeFirstOrThrow();
     assert.strictEqual(Number(lotAfterReturn.remaining_quantity), 60);
 
-    const reportYear = new Date().getUTCFullYear();
     const profitRepP01 = await service.generatePeriodProfitReport(
       tenantId,
-      new Date(Date.UTC(reportYear, 0, 1, 0, 0, 0, 0)),
-      new Date(Date.UTC(reportYear, 11, 31, 23, 59, 59, 999)),
+      new Date('2026-01-01T00:00:00.000Z'),
+      new Date(Date.now() + 24 * 60 * 60 * 1000),
       prjP01.id,
     );
 
