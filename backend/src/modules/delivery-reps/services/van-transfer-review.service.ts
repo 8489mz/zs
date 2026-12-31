@@ -106,6 +106,44 @@ export function buildTransferReviewSettlementEcho(
   };
 }
 
+export async function updateVanSaleTransferRow(
+  queryable: any,
+  tenantId: string,
+  saleId: number,
+  fields: {
+    paymentType?: string;
+    paymentChannel?: string;
+    collectionStatus?: string | null;
+    transferReference?: string | null;
+    transferReviewStatus: string | null;
+    transferReviewedBy: number | null;
+    transferReviewedAt: any;
+    updateChannelFields?: boolean;
+  },
+  opts?: { requirePendingReview?: boolean },
+) {
+  let qb = queryable
+    .updateTable('sales')
+    .set({
+      payment_type: fields.updateChannelFields ? fields.paymentType : sql`payment_type`,
+      payment_channel: fields.updateChannelFields ? fields.paymentChannel : sql`payment_channel`,
+      collection_status: fields.updateChannelFields ? fields.collectionStatus : sql`collection_status`,
+      transfer_reference: fields.updateChannelFields ? fields.transferReference : sql`transfer_reference`,
+      transfer_review_status: fields.transferReviewStatus,
+      transfer_reviewed_by: fields.transferReviewedBy,
+      transfer_reviewed_at: fields.transferReviewedAt,
+      updated_at: fields.updateChannelFields ? sql`NOW()` : sql`updated_at`,
+    })
+    .where('id', '=', saleId)
+    .where('tenant_id', '=', tenantId);
+  if (opts?.requirePendingReview) {
+    qb = qb.where('transfer_review_status', '=', 'pending_review');
+  }
+  return qb
+    .returning(['id', 'total', 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+    .executeTakeFirst();
+}
+
 @Injectable()
 export class VanTransferReviewService {
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
@@ -221,14 +259,18 @@ export class VanTransferReviewService {
     };
     const updated =
       kind === 'sale'
-        ? await this.anyDb
-            .updateTable('sales')
-            .set(confirmSet)
-            .where('id', '=', id)
-            .where('tenant_id', '=', tenantId)
-            .where('transfer_review_status', '=', 'pending_review')
-            .returning(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
-            .executeTakeFirst()
+        ? await updateVanSaleTransferRow(
+            this.anyDb,
+            tenantId,
+            id,
+            {
+              transferReviewStatus: 'confirmed',
+              transferReviewedBy: reviewerUserId > 0 ? reviewerUserId : null,
+              transferReviewedAt: sql`NOW()`,
+              updateChannelFields: false,
+            },
+            { requirePendingReview: true },
+          )
         : await this.anyDb
             .updateTable('customer_payments')
             .set(confirmSet)

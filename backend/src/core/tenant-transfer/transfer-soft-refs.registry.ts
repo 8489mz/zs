@@ -101,6 +101,7 @@ export const JOURNAL_SOURCE_TYPE_MAP: Record<string, PolymorphicTargetSpec> = {
   van_unload_transfer: { targetTable: 'van_sales_trips' },
   van_field_collection: { targetTable: 'customer_payments' },
   van_field_collection_reclassification: { targetTable: 'customer_payments' },
+  van_field_sale_reclassification: { targetTable: 'sales' },
   van_field_return: { targetTable: 'van_field_returns' },
   van_late_discount: { targetTable: 'van_late_discounts' },
   van_damaged_swap: { targetTable: 'van_damaged_swaps' },

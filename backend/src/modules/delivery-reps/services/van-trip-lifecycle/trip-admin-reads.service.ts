@@ -504,6 +504,7 @@ export class TripAdminReadsService {
         'vt.source_warehouse_id as sourceWarehouseId',
         sql<string>`coalesce(src.name, '')`.as('sourceWarehouseName'),
         'vt.status',
+        'vt.settlement_status as settlementStatus',
         'vt.opened_at as openedAt',
         'vt.closed_at as closedAt',
         sql<number>`cast(coalesce(vt.loaded_amount, 0) as numeric)`.as('loadedAmount'),
@@ -538,6 +539,7 @@ export class TripAdminReadsService {
         sql<string | null>`to_jsonb(s)->>'cancel_reason'`.as('cancelReason'),
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
         sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
+        sql<string>`coalesce(s.payment_channel, s.payment_type, 'cash')`.as('paymentChannel'),
         's.created_at as createdAt',
         's.customer_id as customerId',
         // Offline invoices: when the sale actually reached the server

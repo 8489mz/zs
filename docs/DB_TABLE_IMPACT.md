@@ -11,10 +11,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 46 (26) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 244 (125) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 245 (126) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 78 (43) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 236 (93) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 99 (44) |
+| `journal_entries` | 1 | 15 (6) | 1 | 16 | 237 (93) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 100 (44) |
 
 ## `treasury_transactions`
 
@@ -240,6 +240,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/submit-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-supervisor.slice.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-visits.slice.ts` | 6 | select, join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-sale-channel-reclassify.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-transfer-review.service.ts` | 3 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip-side-effects.helper.ts` | 1 | select |
@@ -402,7 +403,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/fiscal-year-periods.service.ts` | 3 | update |
 | `modules/accounting` | `backend/src/modules/accounting/services/forex-revaluation.service.ts` | 2 | update |
 | `modules/accounting` | `backend/src/modules/accounting/services/journal-posting-core.service.ts` | 3 | insert, update |
-| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 2 | update |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 1 | update |
 
 ### Admin / Demo-Wipe Writers
 
@@ -456,7 +457,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-withholding-tax-remittance.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/delivery-custody.ts` | 4 | select, join |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sale-edit.ts` | 1 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 6 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 7 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/trial-balance.service.ts` | 3 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-delivery-rep-prepaid-variance.slice.ts` | 1 | select |
@@ -561,7 +562,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-expense-reversal.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-purchase-return.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/delivery-custody.ts` | 2 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 4 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 5 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/trial-balance.service.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-rep-shortage-transfer-correction.slice.ts` | 1 | select |

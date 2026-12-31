@@ -7,6 +7,7 @@ import { VanTripKpiSummary } from '../VanTripKpiSummary';
 import { VanTripVisitsSection } from '../VanTripVisitsSection';
 import { VanTripSalesTabPane } from './VanTripSalesTabPane';
 import { VanTripExtrasAccordion } from './VanTripExtrasAccordion';
+import { VanReclassifyCollectionModal, type VanReclassifyTarget } from '../VanReclassifyCollectionModal';
 
 interface VanTripDetailsModalProps {
   tripId: number | null;
@@ -28,6 +29,7 @@ export function VanTripDetailsModal({
   onStartSettle,
 }: VanTripDetailsModalProps) {
   const [activeTab, setActiveTab] = useState<'sales' | 'visits'>('sales');
+  const [reclassifyTarget, setReclassifyTarget] = useState<VanReclassifyTarget | null>(null);
 
   const { data: adminExpensesData } = useQuery({
     queryKey: ['van-admin-trip-expenses', tripId],
@@ -188,6 +190,22 @@ export function VanTripDetailsModal({
               vanTimezone={vanTimezone}
               formatPaymentMethod={formatPaymentMethod}
               onOpenMaps={openGoogleMaps}
+              canReclassifySales={
+                tripDetails.trip.status === 'open' &&
+                tripDetails.trip.settlementStatus !== 'settled' &&
+                tripDetails.trip.settlementStatus !== 'submitted_by_rep'
+              }
+              onReclassifySale={(sale, currentChannel) =>
+                setReclassifyTarget({
+                  kind: 'sale',
+                  id: sale.id,
+                  docNo: sale.docNo,
+                  amount: sale.total,
+                  channel: currentChannel,
+                  customerName: sale.customerName,
+                  repName: tripDetails.trip.repName || '',
+                })
+              }
             />
           ) : (
             <VanTripVisitsSection
@@ -195,6 +213,11 @@ export function VanTripDetailsModal({
               vanTimezone={vanTimezone}
             />
           )}
+
+          <VanReclassifyCollectionModal
+            target={reclassifyTarget}
+            onClose={() => setReclassifyTarget(null)}
+          />
 
           <VanTripExtrasAccordion
             collections={tripDetails.collections || []}

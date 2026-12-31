@@ -3,12 +3,15 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { MapPinIcon } from '@/shared/components/icons/AppIcons';
 import { formatVanDateTime, formatVanTime } from '../../utils/van-clock';
 import type { TripAdminDetails } from '../../api/van-sales.api';
+import { normalizeReclassifiableChannel } from '../VanReclassifyCollectionModal';
 
 interface VanTripSalesTabPaneProps {
   sales: TripAdminDetails['sales'];
   vanTimezone?: string;
   formatPaymentMethod: (s: { paymentMethod: string }) => string;
   onOpenMaps: (lat: number, lng: number) => void;
+  canReclassifySales?: boolean;
+  onReclassifySale?: (sale: TripAdminDetails['sales'][number], currentChannel: string) => void;
 }
 
 export function VanTripSalesTabPane({
@@ -16,6 +19,8 @@ export function VanTripSalesTabPane({
   vanTimezone,
   formatPaymentMethod,
   onOpenMaps,
+  canReclassifySales = false,
+  onReclassifySale,
 }: VanTripSalesTabPaneProps) {
   const [expandedSaleId, setExpandedSaleId] = useState<number | null>(null);
 
@@ -91,20 +96,48 @@ export function VanTripSalesTabPane({
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '8px 12px', textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          padding: '2px 8px',
-                          borderRadius: '6px',
-                          background: s.paymentMethod === 'cash' ? '#dcfce7' : '#eff6ff',
-                          color: s.paymentMethod === 'cash' ? '#15803d' : '#1d4ed8',
-                          fontWeight: 700,
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {formatPaymentMethod(s)}
-                      </span>
+                    <td style={{ padding: '8px 12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            background: s.paymentMethod === 'cash' ? '#dcfce7' : '#eff6ff',
+                            color: s.paymentMethod === 'cash' ? '#15803d' : '#1d4ed8',
+                            fontWeight: 700,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {formatPaymentMethod(s)}
+                        </span>
+                        {canReclassifySales &&
+                          onReclassifySale &&
+                          s.status !== 'cancelled' &&
+                          (() => {
+                            const eligibleCh = normalizeReclassifiableChannel(s.paymentMethod, s.paymentChannel);
+                            if (!eligibleCh) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onReclassifySale(s, eligibleCh)}
+                                style={{
+                                  background: '#ffffff',
+                                  color: '#170e5e',
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: '6px',
+                                  padding: '2px 7px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                تغيير القناة
+                              </button>
+                            );
+                          })()}
+                      </div>
                     </td>
                     <td className="van-hub-num" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, whiteSpace: 'nowrap' }}>
                       {s.total.toFixed(2)} <CurrencySymbol />

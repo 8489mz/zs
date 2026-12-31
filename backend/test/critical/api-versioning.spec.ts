@@ -457,7 +457,10 @@ const CONTROLLERS = [
 // GET/POST /api/treasury/reconciliation,
 // POST /api/van-sales/admin/collections/:id/reclassify-channel
 // (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1805 legacy routes.
-const LEGACY_SHA256 = 'fcfdbc1043033ac4053f34c3dc2b668cfa88b3b1cb1e9edd4f88c92be70b8a32';
+// RE-PIN (van field sale channel reclassification, 2026-12-31):
+// added 1 dual-served route — POST /api/van-sales/admin/invoices/:id/reclassify-channel
+// (+ automatic /api/v1/... twin); addition only, zero routes removed/renamed — 1806 legacy routes.
+const LEGACY_SHA256 = 'a6188b23f486edc479363ae8c2862d8b8312a37008a316e73aaeda2e79ecb6f8';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

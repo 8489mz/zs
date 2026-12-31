@@ -195,11 +195,12 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       status text DEFAULT 'posted', collection_status text, branch_id bigint, location_id bigint,
       created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(),
       van_trip_id bigint, delivery_rep_id bigint, delivery_status text, driver_cash_settled boolean DEFAULT false,
-      settled_at timestamptz, settled_by bigint, transfer_review_status text, exchange_return_id bigint
+      settled_at timestamptz, settled_by bigint, transfer_reference text, transfer_review_status text,
+      transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, zatca_status text, exchange_return_id bigint
     );
     CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, qty numeric DEFAULT 0, cost_price numeric DEFAULT 0);
     CREATE TABLE purchases (id bigserial PRIMARY KEY, tenant_id text, status text, total numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, payment_channel text, amount numeric);
+    CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, payment_channel text, amount numeric, applied_amount numeric, tendered_amount numeric, change_amount numeric, card_rrn text);
     CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, return_type text, invoice_id bigint, settlement_mode text, refund_method text, refund_allocations jsonb, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE return_items (id bigserial PRIMARY KEY, tenant_id text, return_document_id bigint, qty numeric DEFAULT 0, cost_price numeric DEFAULT 0);
     CREATE TABLE customer_installment_plans (id bigserial PRIMARY KEY, tenant_id text, branch_id bigint);
@@ -795,6 +796,175 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  7. optional year-end close of 3300 into 3200 passed');
+  }
+
+  // ── Test 8: Open-trip field SALE channel reclassification (cash <-> electronic, locked on close, cancel reverses both) ──
+  {
+    const { db } = await makeDb();
+    try {
+      const foundation = new AccountingTenantFoundationService();
+      const posting = new AccountingPostingService(foundation);
+      const revSvc = new VanPaymentReversalService(db, noopAudit, posting);
+
+      const custAccId = await accountIdByCode(db, '1130');
+      const revAccId = await accountIdByCode(db, '4100');
+      await sql`INSERT INTO customers (id, tenant_id, account_id, name, balance) VALUES (60, ${TENANT}, ${ACCOUNT}, 'عميل فاتورة', 0)`.execute(
+        db,
+      );
+      await sql`
+        INSERT INTO van_sales_trips (id, tenant_id, account_id, rep_id, van_location_id, source_warehouse_id, status, settlement_status, sales_amount, cash_collected, total_instapay_sales)
+        VALUES (8, ${TENANT}, ${ACCOUNT}, 4, 10, 20, 'open', 'open', 1500, 1000, 0)
+      `.execute(db);
+      await sql`
+        INSERT INTO sales (id, tenant_id, account_id, doc_no, customer_id, payment_type, payment_channel, total, paid_amount, status, collection_status, branch_id, location_id, van_trip_id, delivery_rep_id)
+        VALUES
+          (801, ${TENANT}, ${ACCOUNT}, 'VAN-801', 60, 'cash', 'cash', 1000, 0, 'posted', 'prepaid_by_rep', 1, 10, 8, 4),
+          (802, ${TENANT}, ${ACCOUNT}, 'VAN-802', 60, 'credit', 'credit', 500, 0, 'posted', NULL, 1, 10, 8, 4)
+      `.execute(db);
+      // Original posted sale journal for cash van sale 801: Dr 1130 custody / Cr 4100 revenue
+      await posting.postDomainJournal(db, {
+        sourceType: 'sale',
+        sourceId: 801,
+        tenantId: TENANT,
+        accountId: ACCOUNT,
+        entryDate: new Date(),
+        description: 'van cash sale VAN-801',
+        branchId: 1,
+        locationId: 10,
+        createdBy: 1,
+        lines: [
+          {
+            accountId: custAccId,
+            description: 'custody',
+            debit: 1000,
+            credit: 0,
+            partnerType: 'none',
+            partnerId: null,
+            controlAccountCustody: true,
+          },
+          { accountId: revAccId, description: 'rev', debit: 0, credit: 1000, partnerType: 'none', partnerId: null },
+        ],
+      });
+
+      // 8a. Cash -> InstaPay on open trip
+      const toInstapay = await revSvc.reclassifyFieldSaleChannel(
+        TENANT,
+        ACCOUNT,
+        801,
+        {
+          newChannel: 'instapay',
+          transferReference: 'IP-SALE-801',
+          reason: 'المندوب أصدرها كاش بالخطأ والتحويل وصل إنستاباي',
+        },
+        adminAuth,
+      );
+      assert.equal(toInstapay.ok, true);
+      assert.equal(toInstapay.oldChannel, 'cash');
+      assert.equal(toInstapay.newChannel, 'instapay');
+      assert.ok(toInstapay.journalEntryId && toInstapay.journalEntryId > 0);
+
+      const saleAfter = await db
+        .selectFrom('sales')
+        .select([
+          'payment_type',
+          'payment_channel',
+          'collection_status',
+          'transfer_review_status',
+          'transfer_reference',
+        ])
+        .where('id', '=', 801)
+        .executeTakeFirstOrThrow();
+      assert.equal(saleAfter.payment_type, 'instapay');
+      assert.equal(saleAfter.payment_channel, 'instapay');
+      assert.equal(saleAfter.collection_status, 'settled_to_bank');
+      assert.equal(saleAfter.transfer_review_status, 'pending_review');
+      assert.equal(saleAfter.transfer_reference, 'IP-SALE-801');
+
+      const spRows = await db
+        .selectFrom('sale_payments')
+        .select(['payment_channel', 'amount'])
+        .where('sale_id', '=', 801)
+        .execute();
+      assert.equal(spRows.length, 1);
+      assert.equal(spRows[0].payment_channel, 'instapay');
+      assert.equal(Number(spRows[0].amount), 1000);
+
+      const tripAfter = await db
+        .selectFrom('van_sales_trips')
+        .select(['cash_collected', 'total_instapay_sales'])
+        .where('id', '=', 8)
+        .executeTakeFirstOrThrow();
+      assert.equal(Number(tripAfter.cash_collected), 0);
+      assert.equal(Number(tripAfter.total_instapay_sales), 1000);
+      assert.equal(await accountBalance(db, '1120'), 1000, 'Bank 1120 debited 1000');
+      assert.equal(await accountBalance(db, '1130'), 0, 'Rep custody 1130 cleared to 0');
+      assert.equal(
+        (await db.selectFrom('customer_ledger').select('id').where('tenant_id', '=', TENANT).execute()).length,
+        0,
+        'customer_ledger unpolluted on sale channel change',
+      );
+
+      // 8b. Reversing the reclassified sale journal clears BOTH sale + reclassification journals cleanly
+      await posting.reverseSaleJournal(db, 801, 'إلغاء فاتورة بعد تغيير القناة', adminAuth);
+      assert.equal(await accountBalance(db, '1120'), 0, 'Bank 1120 zeroed after cancelling reclassified sale');
+      assert.equal(await accountBalance(db, '1130'), 0, 'Rep custody 1130 zeroed after cancelling reclassified sale');
+      assert.equal(await accountBalance(db, '4100'), 0, 'Revenue 4100 zeroed after cancelling reclassified sale');
+
+      // 8c. Credit sale refused
+      await assert.rejects(
+        () =>
+          revSvc.reclassifyFieldSaleChannel(
+            TENANT,
+            ACCOUNT,
+            802,
+            { newChannel: 'instapay', reason: 'محاولة على فاتورة آجل' },
+            adminAuth,
+          ),
+        (err: any) => err?.code === 'SALE_CHANNEL_RECLASSIFY_UNSUPPORTED',
+      );
+
+      // 8d. Electronic -> Cash back on open trip + submitted/settled trip refused
+      await revSvc.reclassifyFieldSaleChannel(
+        TENANT,
+        ACCOUNT,
+        801,
+        { newChannel: 'cash', reason: 'إرجاعها كاش بعد التحقق' },
+        adminAuth,
+      );
+      const spAfterCash = await db.selectFrom('sale_payments').select(['id']).where('sale_id', '=', 801).execute();
+      assert.equal(spAfterCash.length, 0, 'sale_payments cleared when switched back to cash');
+
+      await sql`UPDATE van_sales_trips SET settlement_status = 'submitted_by_rep' WHERE id = 8`.execute(db);
+      await assert.rejects(
+        () =>
+          revSvc.reclassifyFieldSaleChannel(
+            TENANT,
+            ACCOUNT,
+            801,
+            { newChannel: 'instapay', reason: 'محاولة بعد تقديم الرحلة' },
+            adminAuth,
+          ),
+        (err: any) => err?.code === 'TRIP_ALREADY_SETTLED',
+      );
+
+      await sql`UPDATE van_sales_trips SET status = 'settled', settlement_status = 'settled' WHERE id = 8`.execute(db);
+      await assert.rejects(
+        () =>
+          revSvc.reclassifyFieldSaleChannel(
+            TENANT,
+            ACCOUNT,
+            801,
+            { newChannel: 'instapay', reason: 'محاولة بعد تصفية الرحلة' },
+            adminAuth,
+          ),
+        (err: any) => err?.code === 'TRIP_ALREADY_SETTLED',
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log(
+      '  8. open-trip field SALE channel reclassification (cash <-> electronic + cancel + close lock) passed',
+    );
   }
 
   console.log('treasury-drawings-recon-van-cash-routing spec passed');

@@ -410,6 +410,54 @@ export class ReverseSaleJournalService {
       }
     }
 
+    // Also reverse any unreversed van_field_sale_reclassification journals
+    // on this sale so cancelling a channel-reclassified open-trip van sale
+    // zeroes both Bank (1120) and Rep Custody (1130) cleanly.
+    const saleChannelReclassEntries = await queryable
+      .selectFrom('journal_entries')
+      .select(['id'])
+      .where('source_type', '=', 'van_field_sale_reclassification')
+      .where('source_id', '=', saleId)
+      .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
+      .where('tenant_id', '=', scope.tenantId)
+      .orderBy('id', 'asc')
+      .execute();
+    const saleChannelReclassIds = saleChannelReclassEntries.map((r) => Number(r.id));
+    if (saleChannelReclassIds.length > 0) {
+      const channelLines = await queryable
+        .selectFrom('journal_entry_lines')
+        .select([
+          'account_id',
+          'cost_center_id',
+          'description',
+          'debit',
+          'credit',
+          'partner_type',
+          'partner_id',
+          'branch_id',
+          'location_id',
+        ])
+        .where('journal_entry_id', 'in', saleChannelReclassIds)
+        .where('tenant_id', '=', scope.tenantId)
+        .orderBy('id', 'asc')
+        .execute();
+      for (const line of channelLines) {
+        reversalLines.push({
+          accountId: Number(line.account_id),
+          costCenterId: line.cost_center_id ? Number(line.cost_center_id) : null,
+          description: `عكس: ${line.description || 'إعادة تصنيف قناة فاتورة ميدانية'}`,
+          debit: toBookMoney(line.credit),
+          credit: toBookMoney(line.debit),
+          partnerType: (line.partner_type as 'none' | 'customer' | 'supplier') || 'none',
+          partnerId: line.partner_id ? Number(line.partner_id) : null,
+          branchId: line.branch_id ? Number(line.branch_id) : null,
+          locationId: line.location_id ? Number(line.location_id) : null,
+          controlAccountCustody: this.controlAccountCustodyFlag(line, customerAccountId),
+        });
+      }
+    }
+
     const totalDebit = toBookMoney(reversalLines.reduce((sum, line) => sum + line.debit, 0));
     const totalCredit = toBookMoney(reversalLines.reduce((sum, line) => sum + line.credit, 0));
     if (Math.abs(totalDebit - totalCredit) > this.maxAllowedDifference(bookDigits)) {
@@ -444,19 +492,16 @@ export class ReverseSaleJournalService {
       reversalOfEntryId: Number(sourceJournal.id),
     });
 
-    if (reclassEntryId) {
+    const linkedReversalIds = [
+      ...(reclassEntryId ? [reclassEntryId] : []),
+      ...(courierPayoutEntryId ? [courierPayoutEntryId] : []),
+      ...saleChannelReclassIds,
+    ];
+    if (linkedReversalIds.length > 0) {
       await queryable
         .updateTable('journal_entries')
         .set({ reversed_by_entry_id: entryId, updated_at: sql`NOW()` })
-        .where('id', '=', reclassEntryId)
-        .where('tenant_id', '=', scope.tenantId)
-        .execute();
-    }
-    if (courierPayoutEntryId) {
-      await queryable
-        .updateTable('journal_entries')
-        .set({ reversed_by_entry_id: entryId, updated_at: sql`NOW()` })
-        .where('id', '=', courierPayoutEntryId)
+        .where('id', 'in', linkedReversalIds)
         .where('tenant_id', '=', scope.tenantId)
         .execute();
     }

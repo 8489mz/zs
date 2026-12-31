@@ -451,6 +451,7 @@ export interface VanDiscountableInvoice {
   granted: number;
   remaining: number;
   paymentType: string;
+  paymentChannel?: string;
   createdAt: string | null;
   tripId: number;
   customerName: string;
