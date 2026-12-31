@@ -231,6 +231,49 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(screen.queryByText(/\(4\.57%\)/)).toBeNull();
   });
 
+  it('INV-VAN-DISCOUNT-CAP-PER-LINE: 50% on one item inside a large invoice reads 50% on that item, never the invoice percent', () => {
+    // Mahmoud live 2026-12-31: ~250 off a ~500 item inside a 1930
+    // invoice read «الخصم (12.95%) — الحد الأقصى للفاتورة 96.50».
+    // The cap is per item: the message names the item at 50.00%
+    // with its own max 25.00, and no invoice percent appears.
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 1680,
+      cartItemsCount: 3,
+      cart: [
+        { productId: 1, name: 'صنف الخصم النص', qty: 1, unitPrice: 500, lineDiscount: 250 },
+        { productId: 2, name: 'صنف تاني', qty: 1, unitPrice: 1000 },
+        { productId: 3, name: 'صنف تالت', qty: 1, unitPrice: 430 },
+      ],
+      discountCapPercent: 5,
+    });
+    expect(screen.getByText(/صنف الخصم النص.*50\.00%/)).toBeTruthy();
+    expect(screen.getByText(/الحد الأقصى للصنف 25\.00 ج\.م/)).toBeTruthy();
+    expect(screen.queryByText(/12\.95%/)).toBeNull();
+    expect(screen.queryByText(/الحد الأقصى للفاتورة/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    // OTP/PIN override still opens the gate.
+    fireEvent.change(screen.getByPlaceholderText(/PIN/), { target: { value: '123456' } });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBe('123456');
+  });
+
+  it('INV-VAN-DISCOUNT-CAP-PER-LINE: every line at exactly 5% passes with no PIN field', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 1425,
+      cartItemsCount: 2,
+      cart: [
+        { productId: 1, name: 'صنف أول', qty: 1, unitPrice: 500, lineDiscount: 25 },
+        { productId: 2, name: 'صنف تاني', qty: 1, unitPrice: 1000, lineDiscount: 50 },
+      ],
+      discountCapPercent: 5,
+    });
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+  });
+
   it('smart discount: entering the supervisor code confirms and passes supervisorOverridePin', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,

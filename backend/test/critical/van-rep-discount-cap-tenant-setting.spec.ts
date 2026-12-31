@@ -740,7 +740,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown, 'a 6% invoice discount without PIN must throw');
-      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_LIMIT');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
       await setCap(db, 10);
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
@@ -875,8 +875,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // 10. COMBINED cap (the correction): rep 1 has both channels.
-  // Line 4% + invoice 4% = 8% > 5% -> 403 without PIN; with PIN
+  // 10. PER-LINE cap incl. allocated invoice share
+  // (INV-VAN-DISCOUNT-CAP-PER-LINE): rep 1 has both channels.
+  // Line 4% + invoice 4% = 8% on the single line > 5% -> 403
+  // without PIN; with PIN
   // it posts. Line 3% + invoice 2% = 5% exactly -> posts
   // without PIN. The boundary sale runs on its own trip (see the
   // note on case 8): the 4-second rapid-fire backstop would
@@ -904,7 +906,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown, 'line 4% + invoice 4% must throw');
-      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_LIMIT');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
       // With the correct PIN the combined over-cap sale posts
       // (smart discount) and records the approver.
@@ -928,7 +930,78 @@ async function main(): Promise<void> {
         cashDiscountAmount: 20,
       });
       assert.equal(boundary.total, 950);
-      console.log('10. combined cap passed');
+      console.log('10. per-line allocated cap passed');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 10b. INV-VAN-DISCOUNT-CAP-PER-LINE (Mahmoud 2026-12-31): the
+  // setting % means per single item line, never averaged across
+  // the invoice. 50% off one 500 item inside a 1930 invoice blocks
+  // naming that item at 50% (not 12.95% of invoice); every line at
+  // exactly 5% posts; a line already at 5% plus a small invoice
+  // discount blocks on its allocated share even though the invoice
+  // average stays under 5%.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedProduct(db, 101, 500, 100, 10);
+      await seedProduct(db, 102, 1000, 100, 10);
+      await seedProduct(db, 103, 430, 100, 10);
+      await seedTrip(db, 1, 1);
+      await seedTrip(db, 2, 1);
+      await seedTrip(db, 3, 1);
+      const service = buildService(db);
+      let thrown: any = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 1680,
+          items: [
+            { productId: 101, qty: 1, lineDiscount: 250 },
+            { productId: 102, qty: 1 },
+            { productId: 103, qty: 1 },
+          ],
+        });
+      } catch (e) {
+        thrown = e;
+      }
+      assert.ok(thrown, '50% on one line inside a large invoice must throw');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
+      assert.match(String(thrown.message), /\(50%\)/);
+      assert.match(String(thrown.message), /الحد الأقصى للصنف 25/);
+      assert.equal(await salesCount(db), 0);
+      const eachAtCap = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 2,
+        paymentMethod: 'cash',
+        paidAmount: 1425,
+        items: [
+          { productId: 101, qty: 1, lineDiscount: 25 },
+          { productId: 102, qty: 1, lineDiscount: 50 },
+        ],
+      });
+      assert.equal(eachAtCap.total, 1425);
+      let allocThrown: any = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 3,
+          paymentMethod: 'cash',
+          paidAmount: 1440,
+          items: [
+            { productId: 101, qty: 1, lineDiscount: 25 },
+            { productId: 102, qty: 1 },
+          ],
+          cashDiscountAmount: 35,
+        });
+      } catch (e) {
+        allocThrown = e;
+      }
+      assert.ok(allocThrown, 'line at 5% + allocated invoice share must throw');
+      assert.equal(errorCode(allocThrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
+      console.log('10b. per-line cap never averages across invoice passed');
     } finally {
       await db.destroy();
     }

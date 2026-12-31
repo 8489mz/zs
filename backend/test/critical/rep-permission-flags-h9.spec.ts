@@ -550,7 +550,7 @@ async function main(): Promise<void> {
         cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
-      isCode('DISCOUNT_ABOVE_LIMIT', 403),
+      isCode('LINE_DISCOUNT_ABOVE_LIMIT', 403),
     );
 
     // 4. (D3) Above the tenant cap WITH the supervisor PIN: posts
@@ -575,7 +575,7 @@ async function main(): Promise<void> {
         cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
-      isCode('DISCOUNT_ABOVE_LIMIT', 403),
+      isCode('LINE_DISCOUNT_ABOVE_LIMIT', 403),
     );
 
     // 6. (D4) Credit limit, in-limit first: 50 against a 100 limit

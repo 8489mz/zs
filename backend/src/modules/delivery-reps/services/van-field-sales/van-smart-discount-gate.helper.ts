@@ -118,7 +118,13 @@ export class VanSmartDiscountGate {
   /** Line discount % against the tenant cap (percent pre-rounded). */
   async assertLineWithinCap(
     ctx: SmartDiscountGateContext,
-    args: { productName: string; lineDiscountPercent: number; discountCapPercent: number; discountAmount: number },
+    args: {
+      productName: string;
+      lineDiscountPercent: number;
+      discountCapPercent: number;
+      discountAmount: number;
+      maxAllowedAmount?: number;
+    },
   ): Promise<void> {
     if (args.lineDiscountPercent <= args.discountCapPercent || this.approved()) return;
     await this.refuse(
@@ -126,7 +132,7 @@ export class VanSmartDiscountGate {
       'محاولة خصم على سطر فوق سقف خصم المناديب',
       `حاول المندوب منح خصم على الصنف "${args.productName}" بقيمة ${ctx.toBookMoney(args.discountAmount)} ج.م (${args.lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${args.discountCapPercent}%) بدون كود مشرف صحيح.`,
       ctx.toBookMoney(args.discountAmount),
-      `الخصم على الصنف «${args.productName}» (${args.lineDiscountPercent}%) يتجاوز الحد المسموح للمندوب (${args.discountCapPercent}%). يرجى إدخال رمز المشرف أو تخفيض الخصم ضمن الحد المسموح.`,
+      `الخصم على الصنف «${args.productName}» (${args.lineDiscountPercent}%) يتجاوز الحد المسموح للمندوب (${args.discountCapPercent}%)${args.maxAllowedAmount != null ? ` — الحد الأقصى للصنف ${args.maxAllowedAmount} ج.م` : ''}. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`,
       'LINE_DISCOUNT_ABOVE_LIMIT',
     );
   }
@@ -165,28 +171,6 @@ export class VanSmartDiscountGate {
       args.repLineDiscount,
       `الخصم على الصنف «${args.productName}» يتجاوز الحد المسموح لهذا الصنف. يرجى إدخال رمز المشرف أو تخفيض الخصم.`,
       'DISCOUNT_ABOVE_ITEM_LIMIT',
-    );
-  }
-
-  /** Combined line + invoice discount % against the tenant cap. */
-  async assertCombinedWithinCap(
-    ctx: SmartDiscountGateContext,
-    args: {
-      combinedDiscount: number;
-      combinedDiscountPercent: number;
-      discountCapPercent: number;
-      repLineDiscountTotal: number;
-      invoiceCashDiscount: number;
-    },
-  ): Promise<void> {
-    if (args.combinedDiscountPercent <= args.discountCapPercent || this.approved()) return;
-    await this.refuse(
-      ctx,
-      'محاولة خصم إجمالي فوق سقف خصم المناديب',
-      `حاول المندوب منح خصم إجمالي بقيمة ${args.combinedDiscount} ج.م (${args.combinedDiscountPercent}%) — خصم السطور ${args.repLineDiscountTotal} ج.م + خصم فاتورة ${args.invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${args.discountCapPercent}%) بدون كود مشرف صحيح.`,
-      args.combinedDiscount,
-      `الخصم الإجمالي على الفاتورة (${args.combinedDiscountPercent}%) يتجاوز الحد المسموح للمندوب (${args.discountCapPercent}%). يرجى إدخال رمز المشرف أو تخفيض الخصم ضمن الحد المسموح.`,
-      'DISCOUNT_ABOVE_LIMIT',
     );
   }
 

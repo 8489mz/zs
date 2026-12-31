@@ -7,13 +7,10 @@ export interface VanCheckoutGateAlertProps {
   // the item's allowed limit (cost is never named to the rep).
   isDiscountBelowItemLimit?: boolean;
   discountCapPercent?: number;
-  combinedDiscountPercent?: number;
-  // The cap binds per line AND combined: when one line fired the
-  // gate while the combined percent stayed under the cap, the
-  // alert names that line instead of claiming the combined
-  // percent exceeded the cap (INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE).
+  // INV-VAN-DISCOUNT-CAP-PER-LINE: the cap binds each item line
+  // alone, so the alert always names the worst line, its own
+  // percent and its max allowed EGP — never an invoice percent.
   aboveCapLine?: { name: string; percent: number; maxAllowedAmount?: number } | null;
-  combinedMaxAllowedAmount?: number;
   hasBonusItems: boolean;
   hasActiveBogoPromotion?: boolean;
   isGeofenceWarning: boolean;
@@ -34,9 +31,7 @@ export function VanCheckoutGateAlert({
   isDiscountAboveCap = false,
   isDiscountBelowItemLimit = false,
   discountCapPercent = 5,
-  combinedDiscountPercent,
   aboveCapLine = null,
-  combinedMaxAllowedAmount,
   hasBonusItems,
   hasActiveBogoPromotion = false,
   isGeofenceWarning,
@@ -47,7 +42,7 @@ export function VanCheckoutGateAlert({
     lines.push(
       aboveCapLine
         ? `تجاوز الخصم على الصنف «${aboveCapLine.name}» (${aboveCapLine.percent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent}%)${aboveCapLine.maxAllowedAmount != null ? ` — الحد الأقصى للصنف ${aboveCapLine.maxAllowedAmount.toFixed(2)} ج.م` : ''}. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`
-        : `تجاوز الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent}%)${combinedMaxAllowedAmount != null ? ` — الحد الأقصى للفاتورة ${combinedMaxAllowedAmount.toFixed(2)} ج.م` : ''}. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`,
+        : `تجاوز الخصم على أحد أصناف الفاتورة الحد المسموح للمندوب (${discountCapPercent}%). يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`,
     );
   }
   if (isDiscountBelowItemLimit) {
