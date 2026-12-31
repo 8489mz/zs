@@ -321,6 +321,7 @@ export class ExecuteFieldSaleInternalSlice {
         // discount is allocated.
         costLineTotal: number;
         repLineDiscount: number;
+        lineGrossAuthorized: number;
         soldAtEarlierPrice: boolean;
         currentMinLineTotal: number;
       }> = [];
@@ -886,17 +887,10 @@ export class ExecuteFieldSaleInternalSlice {
       // below its frozen cost even when every line discount alone
       // stayed above it (sugar at 2% margin + 3% invoice discount,
       // inside the cap). Same two options, same cost-hiding message.
-      // INV-VAN-DISCOUNT-CAP-PER-LINE (Mahmoud 2026-12-31): the cap
-      // binds each item line alone, never the invoice total. The
-      // invoice discount allocates by line net and every line's
-      // TOTAL rep discount (line + allocated share) is judged
-      // against that line's authorized gross — a 50% discount on
-      // one item inside a large invoice blocks as 50% on that
-      // item. Every line inside the cap keeps the invoice average
-      // inside it, so no combined gate remains. An invoice
-      // discount at/above the sale total applies nothing above,
-      // but is still cap-judged on a full allocation so it can
-      // never slip past as a silent drop.
+      // INV-VAN-DISCOUNT-CAP-PER-LINE: invoice discount allocates by
+      // line net; each line's total rep discount is cap-judged on its
+      // own gross below. At/above-total invoice discount applies
+      // nothing but is still judged on a full allocation.
       const allocationDiscount =
         appliedInvoiceDiscount > 0 ? appliedInvoiceDiscount : invoiceCashDiscount > 0 ? totalSale : 0;
       const floorAllocations =
