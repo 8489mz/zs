@@ -6,7 +6,10 @@
  */
 import { strict as assert } from 'node:assert';
 import { aggregateSoldByItem } from '../../src/modules/delivery-reps/van-reports/van-reports-items.helper';
-import { VAN_REPORT_TABS, VAN_REPORT_TAB_NAMES } from '../../src/modules/delivery-reps/van-reports/van-reports-tabs.service';
+import {
+  VAN_REPORT_TABS,
+  VAN_REPORT_TAB_NAMES,
+} from '../../src/modules/delivery-reps/van-reports/van-reports-tabs.service';
 
 async function main() {
   // Supervisor example: loaded 20 volt, returned with none -> sold 20, remaining 0.
