@@ -70,7 +70,11 @@ import { Database } from '../../src/database/database.types';
 import { ReportsService } from '../../src/modules/reports/reports.service';
 import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
 import { dateKey, getBusinessDayBounds } from '../../src/modules/reports/helpers/reports-range.helper';
-import { resolveOpenShiftTodayWindow } from '../../src/modules/reports/helpers/reports-dashboard.helper';
+import {
+  buildTodayWindowMeta,
+  resolveOpenShiftTodayWindow,
+  type DashboardTodayWindowMeta,
+} from '../../src/modules/reports/helpers/reports-dashboard.helper';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const AUTH = {
@@ -87,6 +91,7 @@ const TZ = 'Africa/Cairo';
 const HOUR = 60 * 60 * 1000;
 
 type OverviewResult = {
+  todayWindow?: DashboardTodayWindowMeta;
   stats: {
     todaySalesAmount: number;
     todaySalesCount: number;
@@ -219,6 +224,13 @@ async function main(): Promise<void> {
       const result = await overview(db, { branchId: 1, locationId: 1 });
       assert.equal(result.stats.todaySalesAmount, 450, '300 (yesterday 22:00, in shift) + 100 + 50');
       assert.equal(result.stats.todaySalesCount, 3);
+      assert.equal(
+        result.todayWindow?.extendedByOpenShift,
+        true,
+        'open shift spanning midnight must flag extendedByOpenShift',
+      );
+      assert.equal(result.todayWindow?.openShiftOpenedAt, shiftOpenedAt.toISOString());
+      assert.equal(result.todayWindow?.isStaleOpenShift, false, 'normal overnight shift (<24h) is not stale');
       assert.equal(result.stats.todayPurchasesAmount, 110, '70 (yesterday, in shift) + 40');
       assert.equal(result.stats.todayPurchasesCount, 2);
       assert.equal(result.topToday[0]?.name, 'Shirt');
@@ -242,6 +254,9 @@ async function main(): Promise<void> {
       const result = await overview(db, { branchId: 1, locationId: 1 });
       assert.equal(result.stats.todaySalesAmount, 150);
       assert.equal(result.stats.todaySalesCount, 2);
+      assert.equal(result.todayWindow?.extendedByOpenShift, false, 'closed shift must not flag extendedByOpenShift');
+      assert.equal(result.todayWindow?.openShiftOpenedAt, null);
+      assert.equal(result.todayWindow?.isStaleOpenShift, false);
       assert.equal(result.stats.todayPurchasesAmount, 40);
       assert.equal(result.stats.todayPurchasesCount, 1);
       assert.equal(result.topToday[0]?.name, 'Shirt');
@@ -255,6 +270,9 @@ async function main(): Promise<void> {
       const result = await overview(db, { branchId: 1, locationId: 1 });
       assert.equal(result.stats.todaySalesAmount, 150);
       assert.equal(result.stats.todaySalesCount, 2);
+      assert.equal(result.todayWindow?.extendedByOpenShift, false, 'closed shift must not flag extendedByOpenShift');
+      assert.equal(result.todayWindow?.openShiftOpenedAt, null);
+      assert.equal(result.todayWindow?.isStaleOpenShift, false);
       assert.equal(result.stats.todayPurchasesAmount, 40);
       assert.equal(result.stats.todayPurchasesCount, 1);
       console.log('3. no shift keeps calendar-day figures, passed');
@@ -479,7 +497,18 @@ async function main(): Promise<void> {
       );
       const opened = new Date(bounds.start.getTime() - 3 * HOUR);
       assert.deepEqual(resolveOpenShiftTodayWindow(bounds, opened), { start: opened, end: bounds.end, extended: true });
-      console.log('5. pure window rule (null / after-midnight / before-midnight), passed');
+      const nowRef = new Date(bounds.start.getTime() + 12 * HOUR);
+      const overnightMeta = buildTodayWindowMeta({ start: opened, end: bounds.end, extended: true }, nowRef);
+      assert.equal(overnightMeta.extendedByOpenShift, true);
+      assert.equal(overnightMeta.openShiftAgeHours, 15);
+      assert.equal(overnightMeta.isStaleOpenShift, false);
+      const staleOpened = new Date(nowRef.getTime() - 33 * 24 * HOUR);
+      const staleMeta = buildTodayWindowMeta({ start: staleOpened, end: bounds.end, extended: true }, nowRef);
+      assert.equal(staleMeta.extendedByOpenShift, true);
+      assert.equal(staleMeta.openShiftOpenedAt, staleOpened.toISOString());
+      assert.equal(staleMeta.openShiftAgeHours, 33 * 24);
+      assert.equal(staleMeta.isStaleOpenShift, true);
+      console.log('5. pure window rule + open-shift metadata (null / overnight / stale >= 24h), passed');
     }
 
     // 6. This spec is wired into both critical lists, in identical order

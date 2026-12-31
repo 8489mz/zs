@@ -2196,14 +2196,14 @@ async function runBusinessSimulation() {
   // Generate profit reports and verify complete isolation
   const p1Profit = await importService.generatePeriodProfitReport(
     tenantId,
-    new Date('2026-01-01'),
-    new Date('2026-12-31'),
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
     project.id,
   );
   const p2Profit = await importService.generatePeriodProfitReport(
     tenantId,
-    new Date('2026-01-01'),
-    new Date('2026-12-31'),
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
     project2.id,
   );
 
@@ -2303,8 +2303,8 @@ async function runBusinessSimulation() {
   console.log('Step 29: Partner Settlement & Verified Profit Payout (Maker-Checker)...');
   const finalProfitReport = await importService.generatePeriodProfitReport(
     tenantId,
-    new Date('2026-01-01'),
-    new Date('2026-12-31'),
+    new Date('2026-01-01T00:00:00.000Z'),
+    new Date(Date.now() + 24 * 60 * 60 * 1000),
     project.id,
   );
   assert.equal(finalProfitReport.data.profitAttributionVerified, true);

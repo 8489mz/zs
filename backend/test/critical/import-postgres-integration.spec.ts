@@ -1861,8 +1861,8 @@ async function runTests() {
 
     const profitRepP01 = await service.generatePeriodProfitReport(
       tenantId,
-      new Date('2026-01-01'),
-      new Date('2026-12-31'),
+      new Date('2026-01-01T00:00:00.000Z'),
+      new Date(Date.now() + 24 * 60 * 60 * 1000),
       prjP01.id,
     );
 

@@ -19,7 +19,7 @@ import {
   buildSalesPurchasesSeriesComponents,
   buildSeriesDayComponentsFromRows,
 } from './helpers/reports-series.helper';
-import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchPositivePartnerDebt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
+import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, buildTodayWindowMeta, fetchEarliestOpenShiftOpenedAt, fetchPositivePartnerDebt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
 import { buildCustomerBalancesPayload, buildCustomerLedgerPayload, buildSupplierBalancesPayload, buildSupplierLedgerPayload, LedgerSummaryRow, PartnerLedgerEntryRow } from './helpers/reports-ledger.helper';
 import { buildCustomerLedgerTotals, buildSupplierLedgerTotals } from './helpers/reports-partner-ledger.helper';
 import { executeInventoryReport } from './helpers/reports-inventory.helper';
@@ -744,6 +744,7 @@ export class ReportsService {
       todayOperations: dashboardState.todayOperations,
       trends: dashboardState.trends,
       activeOffers,
+      todayWindow: buildTodayWindowMeta(todayWindow),
     }), paymentBreakdown }, auth);
 
     return { result, cacheKey, nowMs };

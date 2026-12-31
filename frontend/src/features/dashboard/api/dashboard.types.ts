@@ -148,8 +148,16 @@ export type DashboardManagerOverviewPayload = {
   };
 };
 
+export type DashboardTodayWindowMeta = {
+  extendedByOpenShift: boolean;
+  openShiftOpenedAt: string | null;
+  openShiftAgeHours: number | null;
+  isStaleOpenShift: boolean;
+};
+
 export type DashboardOverviewPayload = {
   range: { from: string; to: string; branchId?: string; locationId?: string };
+  todayWindow?: DashboardTodayWindowMeta;
   summary: DashboardSummarySnapshot;
   /**
    * INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the same reportSummary shape as

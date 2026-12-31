@@ -314,10 +314,11 @@ async function main(): Promise<void> {
     assert.equal(valid.machineId, 'AAAA-BBBB-CCCC-DDDD');
     assert.equal(valid.customerName, 'عميل ملابس 1');
   }
-  assert.deepEqual(
-    verifyDesktopLicenseHeader(`${payloadB64}.${sigB64.slice(0, -2)}AA`, { publicKeyOverride: pubPem }),
-    { ok: false, reason: 'invalid_signature' },
-  );
+  const tamperedSig = (sigB64[0] === 'A' ? 'B' : 'A') + sigB64.slice(1);
+  assert.deepEqual(verifyDesktopLicenseHeader(`${payloadB64}.${tamperedSig}`, { publicKeyOverride: pubPem }), {
+    ok: false,
+    reason: 'invalid_signature',
+  });
   assert.deepEqual(
     verifyDesktopLicenseHeader(signedCode, {
       publicKeyOverride: pubPem,
