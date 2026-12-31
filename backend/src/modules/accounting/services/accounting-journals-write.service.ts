@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AuditService } from '../../../core/audit/audit.service';
+import type { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
 import { Database } from '../../../database/database.types';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { DraftJournalEntryInput, DraftJournalLineInput, PartnerType } from '../accounting-types';
@@ -27,6 +28,7 @@ export interface AccountingJournalsWriteDeps {
   accountingTenantFoundation: AccountingTenantFoundationService;
   accountingPosting?: AccountingPostingService;
   audit?: AuditService;
+  ownerAlerts?: OwnerAlertPort;
   assertAccountingAccess: (auth: AuthContext) => void;
   assertJournalReferences: (
     queryable: Kysely<Database>,
@@ -55,6 +57,7 @@ export class AccountingJournalsWriteService {
   private readonly accountingTenantFoundation: AccountingTenantFoundationService;
   private readonly accountingPosting?: AccountingPostingService;
   private readonly audit?: AuditService;
+  private readonly ownerAlerts?: OwnerAlertPort;
   private readonly assertAccountingAccess: (auth: AuthContext) => void;
   private readonly assertJournalReferences: (
     queryable: Kysely<Database>,
@@ -81,6 +84,7 @@ export class AccountingJournalsWriteService {
     this.accountingTenantFoundation = deps.accountingTenantFoundation;
     this.accountingPosting = deps.accountingPosting;
     this.audit = deps.audit;
+    this.ownerAlerts = deps.ownerAlerts;
     this.assertAccountingAccess = deps.assertAccountingAccess;
     this.assertJournalReferences = deps.assertJournalReferences;
     this.assertNotInLockedPeriod = deps.assertNotInLockedPeriod;
@@ -322,11 +326,21 @@ export class AccountingJournalsWriteService {
       }
       const mapping = await trx
         .selectFrom('accounting_settings')
-        .select(['customer_receivable_account_id', 'supplier_payable_account_id', 'inventory_account_id'])
+        .select([
+          'cash_account_id',
+          'customer_receivable_account_id',
+          'supplier_payable_account_id',
+          'inventory_account_id',
+        ])
         .where('tenant_id', '=', scope.tenantId)
         .where('id', '=', 1)
         .executeTakeFirst();
-      const mappedControls = new Set(Object.values(mapping || {}).map(Number));
+      const mappedControls = new Set(
+        [mapping?.customer_receivable_account_id, mapping?.supplier_payable_account_id, mapping?.inventory_account_id]
+          .filter((v) => v != null)
+          .map(Number),
+      );
+      const drawerCashAccId = Number(mapping?.cash_account_id || 0);
       for (const account of lockedAccounts) {
         if (
           !account.is_active ||
@@ -341,6 +355,60 @@ export class AccountingJournalsWriteService {
           throw new BadRequestException(
             `الحساب [${account.code} - ${account.name_ar}] غير نشط أو لا يسمح بقيود يدوية.`,
           );
+        }
+      }
+
+      // Cash guardrail: prevent physical cash accounts (1110 drawer / 1111 safe) from
+      // going negative via manual credit, and reserve open cashier shifts' expected_cash on 1110.
+      // Bank accounts (1120) are intentionally NOT blocked so valid bank overdrafts remain allowed.
+      const netDeltaByAccount = new Map<number, number>();
+      for (const line of validatedLines) {
+        netDeltaByAccount.set(
+          line.accountId,
+          this.toBookMoney((netDeltaByAccount.get(line.accountId) || 0) + line.debit - line.credit, digits),
+        );
+      }
+      const physicalCashAccounts = lockedAccounts.filter(
+        (acc) =>
+          acc.code === '1110' || acc.code === '1111' || (drawerCashAccId > 0 && Number(acc.id) === drawerCashAccId),
+      );
+      for (const cashAcc of physicalCashAccounts) {
+        const netDelta = netDeltaByAccount.get(Number(cashAcc.id)) || 0;
+        if (netDelta < -unit / 2) {
+          const outflow = this.toBookMoney(Math.abs(netDelta), digits);
+          const balRes = await sql<{ bal: string | number }>`
+            SELECT COALESCE(SUM(l.debit - l.credit), 0) AS bal
+            FROM journal_entry_lines l
+            JOIN journal_entries j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id
+            WHERE l.tenant_id = ${scope.tenantId}
+              AND l.account_id = ${Number(cashAcc.id)}
+              AND j.status = 'posted'
+          `.execute(trx);
+          const currentGlBalance = this.toBookMoney(balRes.rows[0]?.bal || 0, digits);
+          let openShiftReserve = 0;
+          const isDrawerAcc =
+            cashAcc.code === '1110' || (drawerCashAccId > 0 && Number(cashAcc.id) === drawerCashAccId);
+          if (isDrawerAcc) {
+            const shiftsTbl = await sql<{ reg: string | null }>`
+              SELECT to_regclass('public.cashier_shifts')::text AS reg
+            `.execute(trx);
+            if (shiftsTbl.rows[0]?.reg) {
+              const resv = await sql<{ total: string | number }>`
+                SELECT COALESCE(SUM(GREATEST(0, COALESCE(expected_cash, 0))), 0) AS total
+                FROM cashier_shifts
+                WHERE tenant_id = ${scope.tenantId} AND status = 'open'
+              `.execute(trx);
+              openShiftReserve = this.toBookMoney(resv.rows[0]?.total || 0, digits);
+            }
+          }
+          const available = this.toBookMoney(currentGlBalance - openShiftReserve, digits);
+          if (available - outflow < -unit / 2) {
+            const reserveNote =
+              openShiftReserve > 0 ? ` (بعد حجز ${openShiftReserve.toFixed(digits)} للورديات المفتوحة)` : '';
+            throw new BadRequestException(
+              `رصيد حساب النقدية [${cashAcc.code} - ${cashAcc.name_ar}] المتاح (${available.toFixed(digits)})${reserveNote} لا يكفي لقيد دائن بمبلغ ${outflow.toFixed(digits)}.`,
+            );
+          }
         }
       }
       await this.assertNotInLockedPeriod(scope.tenantId, entryDate, {
@@ -397,6 +465,26 @@ export class AccountingJournalsWriteService {
           `أنشأ ${String(auth.username || '')} قيداً يدوياً #${String(stored.entry_no)} بإجمالي ${totalDebit} — ${String(dto.description || '').trim()}`,
           auth,
         );
+      }
+
+      const touchedCashBank = lockedAccounts.filter(
+        (acc) =>
+          ['1110', '1111', '1120', '1125'].includes(acc.code) ||
+          (drawerCashAccId > 0 && Number(acc.id) === drawerCashAccId),
+      );
+      if (touchedCashBank.length > 0 && auth.role !== 'admin' && auth.role !== 'super_admin' && this.ownerAlerts) {
+        await this.ownerAlerts.enqueueCashGovernanceAlert(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          kind: 'manual_cash_journal',
+          dedupeKey: `manual-cash-je:${entryId}`,
+          titleAr: 'تنبيه: قيد يدوي على حساب نقدية أو بنك',
+          detailsAr: `قيد #${String(stored.entry_no)} على (${touchedCashBank.map((a) => `${a.code} - ${a.name_ar}`).join('، ')}) — ${String(dto.description || '').trim()}`,
+          amount: totalDebit,
+          actorName: String(auth.username || auth.userId || ''),
+          severity: 'warning',
+          moneyDigits: digits,
+        });
       }
 
       return {

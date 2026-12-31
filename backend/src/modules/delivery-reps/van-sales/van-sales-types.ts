@@ -312,6 +312,7 @@ export type SubmitTripSettlementPayload = {
   endOdometer?: number;
   unloadRemainingToWarehouse: boolean;
   activeVisitCustomerId?: number;
+  cashDestination?: 'main_treasury' | 'own_shift';
   notes?: string;
 };
 
@@ -351,6 +352,7 @@ export type SettleTripPayload = {
   // pass neither (legacy direct callers) keep the old behavior.
   chargeStockVarianceDecidedBySupervisor?: boolean;
   activeVisitCustomerId?: number;
+  cashDestination?: 'main_treasury' | 'own_shift';
   notes?: string;
   // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): HOW the
   // settlement was approved, and by WHOM when the approver is

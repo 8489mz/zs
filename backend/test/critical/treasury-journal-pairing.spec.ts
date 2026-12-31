@@ -138,6 +138,8 @@ paired('returns/returns-purchase-return.service.ts', 'createPurchaseReturn', ADD
 paired('treasury/treasury.service.ts', 'createExpense', RECORD, 1, 'postExpense');
 paired('treasury/treasury.service.ts', 'cancelExpense', RECORD, 1, 'postExpenseReversal');
 paired('treasury/treasury.service.ts', 'createTransfer', 'recordTreasuryTransactions', 1, 'postDomainJournal');
+paired('treasury/treasury-owner-drawings.service.ts', 'createOwnerDrawing', RECORD, 1, 'postDomainJournal');
+paired('treasury/treasury-reconciliation.service.ts', 'createReconciliation', RECORD, 1, 'postDomainJournal');
 paired('cash-drawer/cash-drawer-write.service.ts', 'recordCashMovement', RECORD, 1, 'postCashDrawerMovement');
 paired(
   'cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts',
@@ -195,6 +197,7 @@ site(
   ),
 );
 paired(`${VAN}/van-targets.service.ts`, 'settleRepCommission', RECORD, 1, 'postExpense');
+paired(`${VAN}/van-payment-reversal.service.ts`, 'reclassifyFieldCollectionChannel', RECORD, 1, 'postDomainJournal');
 site(
   `${VAN}/van-trip-lifecycle/settle-trip.service.ts`,
   'settleTrip',

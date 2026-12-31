@@ -699,8 +699,8 @@ export class VanSalesService {
     return this.tripDelegates.listTripsForAdmin(tenantId, filters);
   }
 
-  async getTripDetailsForAdmin(tenantId: string, tripId: number, pagination?: { page?: number; pageSize?: number }) {
-    return this.tripDelegates.getTripDetailsForAdmin(tenantId, tripId, pagination);
+  async getTripDetailsForAdmin(...args: Parameters<TripDelegatesService['getTripDetailsForAdmin']>) {
+    return this.tripDelegates.getTripDetailsForAdmin(...args);
   }
 
   async listDriverSales(tenantId: string, repId: number, filters?: ListDriverSalesFilters) {

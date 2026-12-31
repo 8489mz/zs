@@ -107,6 +107,7 @@ export class VanSalesAdminPreSalesTripsSlice {
     const details = await this.vanSalesService.getTripDetailsForAdmin(tenantId, id, {
       page: Number(page),
       pageSize: Number(pageSize),
+      actorUserId: req.authContext?.userId,
     });
     return { ok: true, ...details };
   }
@@ -127,6 +128,7 @@ export class VanSalesAdminPreSalesTripsSlice {
       nightStockNotes?: string;
       endOdometer?: number;
       chargeStockVarianceToRep?: boolean;
+      cashDestination?: 'main_treasury' | 'own_shift';
       notes?: string;
     },
   ) {
@@ -154,6 +156,7 @@ export class VanSalesAdminPreSalesTripsSlice {
         // the approval is account-mode with this user as supervisor.
         supervisorApprovalMethod: 'account',
         supervisorId: req.authContext!.userId,
+        cashDestination: body.cashDestination,
         notes: body.notes,
       },
       req.authContext,

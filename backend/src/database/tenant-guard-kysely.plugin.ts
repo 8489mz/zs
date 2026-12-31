@@ -337,6 +337,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'tenant_subscriptions',
   'tenant_tax_settings',
   'trade_in_transactions',
+  'treasury_owner_drawings',
+  'treasury_reconciliations',
   'treasury_transactions',
   'treasury_transfers',
   'trial_signups',

@@ -64,6 +64,7 @@ export const vanAdminTripsApi = {
       nightStockNotes?: string;
       endOdometer?: number;
       chargeStockVarianceToRep?: boolean;
+      cashDestination?: 'main_treasury' | 'own_shift';
       notes?: string;
     },
     idempotencyKey?: string,
@@ -353,6 +354,21 @@ export const vanAdminTripsApi = {
     payload: { supervisorPassword: string; reason: string },
   ): Promise<{ ok: boolean; receiptNo: string; amount: number; newBalance: number }> => {
     return http(`/api/van-sales/admin/collections/${id}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  reclassifyFieldCollectionChannel: async (
+    id: number,
+    payload: {
+      newChannel: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+      reason: string;
+      transferReference?: string;
+      supervisorPassword?: string;
+    },
+  ): Promise<{ ok: boolean; paymentId: number; oldChannel: string; newChannel: string; amount: number; journalEntryId: number | null }> => {
+    return http(`/api/van-sales/admin/collections/${id}/reclassify-channel`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

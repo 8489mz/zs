@@ -738,8 +738,14 @@ export class AccountingController {
   }
 
   @Get('fiscal-years/:id/preview-close')
-  previewFiscalYearClose(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
-    return this.fiscalYearService.previewFiscalYearClose(req.authContext!, id);
+  previewFiscalYearClose(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('closeOwnerDrawings') closeOwnerDrawings: string | undefined,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.fiscalYearService.previewFiscalYearClose(req.authContext!, id, {
+      closeOwnerDrawings: closeOwnerDrawings === 'true' || closeOwnerDrawings === '1',
+    });
   }
 
   @Post('fiscal-years/:id/close')

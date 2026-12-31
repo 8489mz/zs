@@ -6,6 +6,8 @@ import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.in
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
+import { CreateOwnerDrawingDto } from './dto/create-owner-drawing.dto';
+import { CreateTreasuryReconciliationDto } from './dto/create-treasury-reconciliation.dto';
 import { TreasuryService } from './treasury.service';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
@@ -61,5 +63,38 @@ export class TreasuryController {
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
     return this.treasuryService.createTransfer(payload, req.authContext!);
+  }
+
+  @Get(['treasury/owner-drawings', 'v1/treasury/owner-drawings'])
+  @RequirePermissions('treasury')
+  listOwnerDrawings(
+    @Query() query: Record<string, unknown>,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.treasuryService.listOwnerDrawings(query, req.authContext!);
+  }
+
+  @Post(['treasury/owner-drawings', 'v1/treasury/owner-drawings'])
+  @RequirePermissions('treasury')
+  createOwnerDrawing(
+    @Body() payload: CreateOwnerDrawingDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.treasuryService.createOwnerDrawing(payload, req.authContext!);
+  }
+
+  @Get(['treasury/reconciliation', 'v1/treasury/reconciliation'])
+  @RequirePermissions('treasury')
+  getReconciliationOverview(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
+    return this.treasuryService.getReconciliationOverview(req.authContext!);
+  }
+
+  @Post(['treasury/reconciliation', 'v1/treasury/reconciliation'])
+  @RequirePermissions('treasury')
+  createReconciliation(
+    @Body() payload: CreateTreasuryReconciliationDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.treasuryService.createReconciliation(payload, req.authContext!);
   }
 }

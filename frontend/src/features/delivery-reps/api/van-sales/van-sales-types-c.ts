@@ -45,6 +45,26 @@ export interface TripAdminDetails {
   };
   totalExpenses?: number;
   expectedCash?: number;
+  electronicBreakdown?: {
+    instapaySales: number;
+    instapayCollections: number;
+    instapayTotal: number;
+    walletSales: number;
+    walletCollections: number;
+    walletTotal: number;
+    bankTransferSales: number;
+    bankTransferCollections: number;
+    bankTransferTotal: number;
+    cardSales: number;
+    cardCollections: number;
+    cardTotal: number;
+    totalElectronic: number;
+  };
+  actorOpenShift?: {
+    id: number;
+    docNo: string;
+    branchId: number | null;
+  } | null;
   dayBuckets?: Array<{
     businessDay: string;
     cashSales: number;

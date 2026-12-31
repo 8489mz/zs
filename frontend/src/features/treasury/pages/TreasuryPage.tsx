@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/shared/components/page-header';
 import { Button } from '@/shared/ui/button';
-import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
+import { ReceiptIcon, RefreshCwIcon, ScaleIcon } from '@/shared/components/icons/AppIcons';
 import { formatCurrency } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth-store';
 import { useTreasuryPage } from '@/features/treasury/hooks/useTreasuryPage';
@@ -16,6 +16,8 @@ import {
 import { TreasuryTransactionsCard } from '@/features/treasury/components/TreasuryTransactionsCard';
 import { TreasuryNavTabs } from '@/features/treasury/components/TreasuryNavTabs';
 import { TreasuryTransferModal } from '@/features/treasury/components/TreasuryTransferModal';
+import { TreasuryOwnerDrawingsModal } from '@/features/treasury/components/TreasuryOwnerDrawingsModal';
+import { TreasuryReconciliationModal } from '@/features/treasury/components/TreasuryReconciliationModal';
 
 export function TreasuryPage() {
   const { t } = useTranslation();
@@ -28,6 +30,8 @@ export function TreasuryPage() {
   const [txnPageSize, setTxnPageSize] = useState(25);
   const [isExportingTransactions, setIsExportingTransactions] = useState(false);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isOwnerDrawingsOpen, setIsOwnerDrawingsOpen] = useState(false);
+  const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
   const { transactionsQuery, transactionRows, transactionSummary, transactionPagination } = useTreasuryPage(
     { page: txnPage, pageSize: txnPageSize, search, filter: txnFilter },
     { page: 1, pageSize: 1, search: '' }
@@ -55,6 +59,14 @@ export function TreasuryPage() {
         actions={
           canTransferBetweenAccounts ? (
             <div className="actions compact-actions">
+              <Button variant="secondary" onClick={() => setIsOwnerDrawingsOpen(true)}>
+                <ReceiptIcon size={15} />
+                <span>مسحوبات وإيداعات المالك</span>
+              </Button>
+              <Button variant="secondary" onClick={() => setIsReconciliationOpen(true)}>
+                <ScaleIcon size={15} />
+                <span>جرد ومطابقة الخزينة</span>
+              </Button>
               <Button variant="primary" onClick={() => setIsTransferOpen(true)}>
                 <RefreshCwIcon size={15} />
                 <span>تحويل بين الخزائن والحسابات</span>
@@ -88,10 +100,20 @@ export function TreasuryPage() {
           setTxnPageSize={setTxnPageSize}
         />
         {canTransferBetweenAccounts ? (
-          <TreasuryTransferModal
-            open={isTransferOpen}
-            onClose={() => setIsTransferOpen(false)}
-          />
+          <>
+            <TreasuryTransferModal
+              open={isTransferOpen}
+              onClose={() => setIsTransferOpen(false)}
+            />
+            <TreasuryOwnerDrawingsModal
+              open={isOwnerDrawingsOpen}
+              onClose={() => setIsOwnerDrawingsOpen(false)}
+            />
+            <TreasuryReconciliationModal
+              open={isReconciliationOpen}
+              onClose={() => setIsReconciliationOpen(false)}
+            />
+          </>
         ) : null}
       </main>
     </div>

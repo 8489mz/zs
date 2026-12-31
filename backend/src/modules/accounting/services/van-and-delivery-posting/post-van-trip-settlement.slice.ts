@@ -106,6 +106,8 @@ export class PostVanTripSettlementSlice {
       costCenterId?: number | null;
       /** Explicit journal identity (deferred morning count). */
       journalSourceType?: string;
+      /** Explicit cash destination: 'main_treasury' debits Safe 1111 instead of drawer 1110. */
+      cashDestination?: 'main_treasury' | 'own_shift';
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -143,7 +145,10 @@ export class PostVanTripSettlementSlice {
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
     if (!settings) throw new Error(`Accounting settings missing while posting van trip settlement ${tripId}`);
 
-    let cashAccountId = Number(settings.cash_account_id || 0);
+    let cashAccountId =
+      params.cashDestination === 'main_treasury'
+        ? await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1111')
+        : Number(settings.cash_account_id || 0);
     if (!(cashAccountId > 0)) cashAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1110');
     let receivableAccountId = Number(settings.customer_receivable_account_id || 0);
     if (!(receivableAccountId > 0))

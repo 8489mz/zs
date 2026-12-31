@@ -726,7 +726,7 @@ export class AccountingPostingService {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
-      journalSourceType?: string;
+      journalSourceType?: string; cashDestination?: 'main_treasury' | 'own_shift';
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

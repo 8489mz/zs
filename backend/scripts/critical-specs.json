@@ -775,6 +775,7 @@
     "test/critical/pos-overpayment-account-allocation.spec.ts",
     "test/critical/van-discount-approval-otp.spec.ts",
     "test/critical/van-reports-sold-by-item.spec.ts",
+    "test/critical/treasury-drawings-recon-van-cash-routing.spec.ts",
     "test/critical/purchase-cancel-amend.spec.ts"
   ]
 }

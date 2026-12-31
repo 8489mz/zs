@@ -109,6 +109,10 @@ export class SettleTripAdminDto {
   chargeStockVarianceToRep?: boolean;
 
   @IsOptional()
+  @IsIn(['main_treasury', 'own_shift'])
+  cashDestination?: 'main_treasury' | 'own_shift';
+
+  @IsOptional()
   @IsString()
   notes?: string;
 }
@@ -369,6 +373,25 @@ export class ReverseFieldCollectionDto {
   @IsNotEmpty()
   @MaxLength(500)
   reason!: string;
+}
+
+export class ReclassifyFieldCollectionDto {
+  @IsIn(['cash', 'instapay', 'vodafone_cash', 'bank_transfer'])
+  newChannel!: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  transferReference?: string;
+
+  @IsOptional()
+  @IsString()
+  supervisorPassword?: string;
 }
 
 export class VehicleStockReturnItemDto {

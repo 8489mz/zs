@@ -219,6 +219,13 @@ export function ManualJournalEntryDialog({ open, onClose, onSuccess, serverTime,
 
   const canSubmit = totals.balanced && description.trim().length > 0 && lines.every((l) => l.accountId && (parseMoney(l.debit) > 0 || parseMoney(l.credit) > 0));
 
+  const selectedAccountCodes = useMemo(() => {
+    const byId = new Map(activeAccounts.map((a: AccountingAccount) => [String(a.id), String(a.code || '')]));
+    return new Set(lines.map((l) => byId.get(l.accountId) || '').filter(Boolean));
+  }, [activeAccounts, lines]);
+  const touchesDrawer1110 = selectedAccountCodes.has('1110');
+  const touchesSafeOrDrawings = selectedAccountCodes.has('1111') || selectedAccountCodes.has('3300');
+
   return (
     <StandardDialog
       open={open}
@@ -260,6 +267,26 @@ export function ManualJournalEntryDialog({ open, onClose, onSuccess, serverTime,
             }}
           >
             <strong>{t('accounting.manual_journal_entry_dialog.s4', "تنبيه:")} </strong> {errorMessage}
+          </div>
+        )}
+
+        {/* Non-blocking guidance when touching drawer cash or owner drawings */}
+        {(touchesDrawer1110 || touchesSafeOrDrawings) && (
+          <div
+            style={{
+              padding: '9px 14px',
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '8px',
+              color: '#92400e',
+              fontSize: '12px',
+              fontWeight: 600,
+              lineHeight: 1.5,
+            }}
+          >
+            {touchesDrawer1110
+              ? 'ملاحظة: القيد اليدوي على درج النقدية (1110) لا يعدّل متوقع الوردية المفتوحة؛ أغلِق الورديات المفتوحة أولاً أو استخدم شاشة الورديات.'
+              : 'ملاحظة: لتسجيل مسحوبات المالك (3300) أو جرد الخزينة الرئيسية (1111) بتوثيق متطابق مع سجل الخزينة، يُفضل استخدام شاشة الخزينة مباشرة.'}
           </div>
         )}
 

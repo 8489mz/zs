@@ -114,8 +114,12 @@ export class FiscalYearService {
     return this.years.createFiscalYear(auth, dto);
   }
 
-  async previewFiscalYearClose(auth: AuthContext, id: number): Promise<FiscalYearPreviewResult> {
-    return this.close.previewFiscalYearClose(auth, id);
+  async previewFiscalYearClose(
+    auth: AuthContext,
+    id: number,
+    options?: { closeOwnerDrawings?: boolean },
+  ): Promise<FiscalYearPreviewResult> {
+    return this.close.previewFiscalYearClose(auth, id, options);
   }
 
   async executeFiscalYearClose(auth: AuthContext, id: number, dto: CloseFiscalYearDto): Promise<any> {

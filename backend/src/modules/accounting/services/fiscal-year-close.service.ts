@@ -70,10 +70,14 @@ export class FiscalYearCloseService {
    * inside its transaction on the transaction handle and posts the
    * recomputed lines, so preview and post can never disagree.
    */
-  async previewFiscalYearClose(auth: AuthContext, id: number): Promise<FiscalYearPreviewResult> {
+  async previewFiscalYearClose(
+    auth: AuthContext,
+    id: number,
+    options?: { closeOwnerDrawings?: boolean },
+  ): Promise<FiscalYearPreviewResult> {
     const tenantId = String(auth.tenantId || '');
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    return this.buildFiscalYearClosePreview(auth, id, this.db, digits);
+    return this.buildFiscalYearClosePreview(auth, id, this.db, digits, Boolean(options?.closeOwnerDrawings));
   }
 
   /* [start, endExclusive) of the year in tenant business days: the same
@@ -93,6 +97,7 @@ export class FiscalYearCloseService {
     id: number,
     db: Kysely<Database>,
     digits: MoneyDigits,
+    closeOwnerDrawings = false,
   ): Promise<FiscalYearPreviewResult> {
     const tenantId = String(auth.tenantId || '');
 
@@ -278,6 +283,70 @@ export class FiscalYearCloseService {
       }
     }
 
+    // Optional closing of Owner Drawings (3300) into Retained Earnings (3200).
+    // Uses cumulative posted balance up to the fiscal year end so 3300 zeroes cleanly for the new year.
+    const drawingsAcc = accounts.find((a) => a.code === '3300');
+    let ownerDrawingsSummary: { id: number; code: string; name_ar: string; balance: number } | null = null;
+    if (drawingsAcc) {
+      const drawingsBalRow = await (db as any)
+        .selectFrom('journal_entry_lines as jel')
+        .innerJoin('journal_entries as je', (join: any) =>
+          join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+        )
+        .select([sql<number>`COALESCE(SUM(jel.debit - jel.credit), 0)`.as('net_debit')])
+        .where('je.tenant_id', '=', tenantId)
+        .where('jel.tenant_id', '=', tenantId)
+        .where('jel.account_id', '=', Number(drawingsAcc.id))
+        .where('je.status', '=', 'posted')
+        .where('je.entry_date', '<', window.endExclusive)
+        .executeTakeFirst();
+      const drawingsBalance = this.toBookMoney(drawingsBalRow?.net_debit || 0, digits);
+      ownerDrawingsSummary = {
+        id: Number(drawingsAcc.id),
+        code: drawingsAcc.code,
+        name_ar: drawingsAcc.name_ar,
+        balance: drawingsBalance,
+      };
+      if (closeOwnerDrawings && drawingsBalance !== 0 && retainedAccount) {
+        if (drawingsBalance > 0) {
+          proposedClosingLines.push({
+            accountId: Number(retainedAccount.id),
+            accountCode: retainedAccount.code,
+            accountName: retainedAccount.name_ar,
+            debit: drawingsBalance,
+            credit: 0,
+            description: `إقفال مسحوبات المالك [${drawingsAcc.code}] في الأرباح المحتجزة للسنة المالية ${fy.name}`,
+          });
+          proposedClosingLines.push({
+            accountId: Number(drawingsAcc.id),
+            accountCode: drawingsAcc.code,
+            accountName: drawingsAcc.name_ar,
+            debit: 0,
+            credit: drawingsBalance,
+            description: `تصفير حساب مسحوبات المالك [${drawingsAcc.code} - ${drawingsAcc.name_ar}] للسنة المالية ${fy.name}`,
+          });
+        } else {
+          const absBal = Math.abs(drawingsBalance);
+          proposedClosingLines.push({
+            accountId: Number(drawingsAcc.id),
+            accountCode: drawingsAcc.code,
+            accountName: drawingsAcc.name_ar,
+            debit: absBal,
+            credit: 0,
+            description: `تصفير صافي إيداعات المالك [${drawingsAcc.code} - ${drawingsAcc.name_ar}] للسنة المالية ${fy.name}`,
+          });
+          proposedClosingLines.push({
+            accountId: Number(retainedAccount.id),
+            accountCode: retainedAccount.code,
+            accountName: retainedAccount.name_ar,
+            debit: 0,
+            credit: absBal,
+            description: `إقفال صافي إيداعات المالك [${drawingsAcc.code}] في الأرباح المحتجزة للسنة المالية ${fy.name}`,
+          });
+        }
+      }
+    }
+
     let blockReason: string | null = null;
     if (unpostedCount > 0) {
       blockReason = `يوجد ${unpostedCount} قيد محاسبي غير مرحل (مسودة) في هذه الفترة. يجب ترحيل جميع القيود أو حذفها قبل الإقفال.`;
@@ -305,6 +374,8 @@ export class FiscalYearCloseService {
             name_ar: retainedAccount.name_ar,
           }
         : null,
+      ownerDrawingsAccount: ownerDrawingsSummary,
+      closeOwnerDrawings,
       revenueAccounts,
       expenseAccounts,
       proposedClosingLines,
@@ -336,7 +407,8 @@ export class FiscalYearCloseService {
     );
 
     // 1. Get preview and validation
-    const preview = await this.previewFiscalYearClose(auth, id);
+    const closeOwnerDrawings = Boolean(dto.closeOwnerDrawings);
+    const preview = await this.previewFiscalYearClose(auth, id, { closeOwnerDrawings });
     if (!preview.canClose) {
       throw new BadRequestException(preview.blockReason || 'لا يمكن إقفال السنة المالية.');
     }
@@ -403,7 +475,7 @@ export class FiscalYearCloseService {
       // in stale precision. The recomputation is the single source of
       // truth for the posted lines and the stored totals.
       const postDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
-      const recomputed = await this.buildFiscalYearClosePreview(auth, id, trx, postDigits);
+      const recomputed = await this.buildFiscalYearClosePreview(auth, id, trx, postDigits, closeOwnerDrawings);
       if (recomputed.blockReason) {
         throw new BadRequestException(recomputed.blockReason);
       }
@@ -427,7 +499,9 @@ export class FiscalYearCloseService {
         ) ||
         preview.totalRevenue !== recomputed.totalRevenue ||
         preview.totalExpense !== recomputed.totalExpense ||
-        preview.netProfitLoss !== recomputed.netProfitLoss
+        preview.netProfitLoss !== recomputed.netProfitLoss ||
+        (closeOwnerDrawings &&
+          (preview.ownerDrawingsAccount?.balance ?? 0) !== (recomputed.ownerDrawingsAccount?.balance ?? 0))
       ) {
         throw new BadRequestException(
           'تغير رصيد واحد أو أكثر من حسابات الأرباح والخسائر بعد المعاينة؛ يجب تحديث المعاينة قبل الإقفال.',

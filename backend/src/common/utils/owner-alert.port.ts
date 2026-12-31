@@ -26,7 +26,10 @@ export type OwnerAlertEventType =
   | 'stock_imminent_out'
   | 'stock_radar'
   | 'stock_zero_replenish'
-  | 'van_radar';
+  | 'van_radar'
+  | 'treasury_reconciliation'
+  | 'manual_cash_journal'
+  | 'owner_drawing';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 
@@ -95,6 +98,20 @@ export interface SaleReturnAlertInput {
   actorName: string;
   approvedByName?: string | null;
   branchName?: string | null;
+  moneyDigits?: number;
+  occurredAt?: Date;
+}
+
+export interface CashGovernanceAlertInput {
+  tenantId: string;
+  accountId: string;
+  kind: 'treasury_reconciliation' | 'manual_cash_journal' | 'owner_drawing';
+  dedupeKey: string;
+  titleAr: string;
+  detailsAr: string;
+  amount: number;
+  actorName: string;
+  severity?: 'warning' | 'critical';
   moneyDigits?: number;
   occurredAt?: Date;
 }
@@ -238,4 +255,8 @@ export abstract class OwnerAlertPort {
     userId: number,
     shiftId: number,
   ): OwnerAlertShiftVelocitySummary;
+  // Optional default no-op so existing test mocks of OwnerAlertPort stay compatible.
+  async enqueueCashGovernanceAlert(_trx: OwnerAlertDbHandle, _input: CashGovernanceAlertInput): Promise<void> {
+    return;
+  }
 }

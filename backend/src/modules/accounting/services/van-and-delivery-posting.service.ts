@@ -429,6 +429,7 @@ export class VanAndDeliveryPostingService {
       repName?: string | null;
       costCenterId?: number | null;
       journalSourceType?: string;
+      cashDestination?: 'main_treasury' | 'own_shift';
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

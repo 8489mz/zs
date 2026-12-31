@@ -64,6 +64,92 @@ export interface CreateTreasuryTransferResponse {
   idempotent?: boolean;
 }
 
+export interface OwnerDrawingRecord {
+  id: string;
+  direction: 'withdrawal' | 'injection';
+  amount: number;
+  date: string;
+  cashSource: 'main_treasury' | 'bank' | 'cash_drawer';
+  sourceAccountId: string;
+  sourceAccountCode: string;
+  sourceAccountName: string;
+  cashierShiftId: string | null;
+  journalEntryId: number | null;
+  note: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface OwnerDrawingsListResponse {
+  drawings: OwnerDrawingRecord[];
+  pagination: PaginationMeta;
+  summary: {
+    totalWithdrawals: number;
+    totalInjections: number;
+    netDrawings: number;
+    currentYearWithdrawals: number;
+    currentYearInjections: number;
+    currentYearNetDrawings: number;
+    equityAccountBalance: number;
+    currentYearNetProfit: number;
+    currentYear: string;
+  };
+  actorOpenShift: { id: number; docNo: string } | null;
+}
+
+export interface CreateOwnerDrawingPayload {
+  direction: 'withdrawal' | 'injection';
+  amount: number;
+  date: string;
+  cashSource: 'main_treasury' | 'bank' | 'cash_drawer';
+  sourceAccountId?: number;
+  note?: string;
+  requestKey: string;
+}
+
+export interface TreasuryReconciliationAccount {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  bookBalance: number;
+  isDrawerAccount: boolean;
+  isPhysicalCash: boolean;
+  lockedByOpenShift: boolean;
+}
+
+export interface TreasuryReconciliationRecord {
+  id: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  bookBalance: number;
+  countedBalance: number;
+  variance: number;
+  ownerDrawingPortion: number;
+  varianceClassification: string;
+  reason: string;
+  journalEntryId: number | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface TreasuryReconciliationOverview {
+  accounts: TreasuryReconciliationAccount[];
+  openShiftCount: number;
+  openShiftsExpectedCash: number;
+  reconciliations: TreasuryReconciliationRecord[];
+}
+
+export interface CreateTreasuryReconciliationPayload {
+  accountId: number;
+  countedBalance: number;
+  reason: string;
+  ownerDrawingPortion?: number;
+  varianceClassification?: 'cash_variance' | 'bank_fee' | 'owner_drawing' | 'adjustment_loss' | 'other_income';
+  requestKey: string;
+}
+
 interface TreasuryAccountsResponse {
   accounts?: TreasuryCashBankAccount[];
 }
@@ -142,6 +228,32 @@ export const treasuryApi = {
   },
   createTransfer: (payload: CreateTreasuryTransferPayload) =>
     http<CreateTreasuryTransferResponse>('/api/treasury/transfers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listOwnerDrawings: (params: { page?: number; pageSize?: number } = {}) =>
+    http<OwnerDrawingsListResponse>(
+      `/api/treasury/owner-drawings${buildQueryString(params as Record<string, string | number | undefined | null>)}`,
+    ),
+  createOwnerDrawing: (payload: CreateOwnerDrawingPayload) =>
+    http<{ ok: boolean; drawingId: number; journalEntryId: number; idempotent?: boolean }>(
+      '/api/treasury/owner-drawings',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+  getReconciliationOverview: () => http<TreasuryReconciliationOverview>('/api/treasury/reconciliation'),
+  createReconciliation: (payload: CreateTreasuryReconciliationPayload) =>
+    http<{
+      ok: boolean;
+      reconciliationId: number;
+      journalEntryId: number | null;
+      bookBalance: number;
+      countedBalance: number;
+      variance: number;
+      idempotent?: boolean;
+    }>('/api/treasury/reconciliation', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

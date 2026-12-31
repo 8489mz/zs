@@ -32,15 +32,16 @@ export function FiscalYearCloseWizardModal({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [closeOwnerDrawings, setCloseOwnerDrawings] = useState(true);
   const [notes, setNotes] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Fetch preview data for the fiscal year
   const previewQuery = useQuery({
-    queryKey: ['accounting', 'fiscal-years', fiscalYear?.id, 'preview'],
+    queryKey: ['accounting', 'fiscal-years', fiscalYear?.id, 'preview', closeOwnerDrawings],
     queryFn: () => {
       if (!fiscalYear) throw new Error('No fiscal year selected');
-      return fiscalYearsApi.previewClose(fiscalYear.id);
+      return fiscalYearsApi.previewClose(fiscalYear.id, { closeOwnerDrawings });
     },
     enabled: open && !!fiscalYear,
   });
@@ -48,6 +49,7 @@ export function FiscalYearCloseWizardModal({
   useEffect(() => {
     if (open) {
       setStep(1);
+      setCloseOwnerDrawings(true);
       setNotes('');
       setErrorMessage(null);
     }
@@ -57,6 +59,7 @@ export function FiscalYearCloseWizardModal({
     mutationFn: () => {
       if (!fiscalYear) throw new Error('No fiscal year selected');
       return fiscalYearsApi.executeClose(fiscalYear.id, {
+        closeOwnerDrawings,
         notes,
       });
     },
@@ -425,6 +428,15 @@ export function FiscalYearCloseWizardModal({
             {/* STEP 2: SIMULATED CLOSING JOURNAL ENTRY TABLE */}
             {step === 2 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {preview.ownerDrawingsAccount && preview.ownerDrawingsAccount.balance !== 0 && (
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '12.5px', cursor: 'pointer' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input type="checkbox" checked={closeOwnerDrawings} onChange={(e) => setCloseOwnerDrawings(e.target.checked)} />
+                      <span style={{ fontWeight: 700, color: '#0f172a' }}>إقفال رصيد مسحوبات المالك ({preview.ownerDrawingsAccount.code} - {preview.ownerDrawingsAccount.name_ar}) في الأرباح المحتجزة (3200)</span>
+                    </div>
+                    <strong style={{ color: '#170e5e', whiteSpace: 'nowrap' }}>{formatCurrency(Math.abs(preview.ownerDrawingsAccount.balance))}</strong>
+                  </label>
+                )}
                 <div
                   style={{
                     display: 'flex',

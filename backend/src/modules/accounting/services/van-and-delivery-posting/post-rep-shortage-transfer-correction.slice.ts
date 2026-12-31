@@ -234,7 +234,8 @@ export class PostRepShortageTransferCorrectionSlice {
       }
       resolvedTargetAccountId = Number(chosen.id);
     } else if (params.transferChannel === 'owner_personal') {
-      resolvedTargetAccountId = await this.bound.resolveSystemAccountByCode(queryable, scope.tenantId, '3150');
+      // Unified owner drawings account (3300 — seeded in DEFAULT_SEED_ACCOUNTS).
+      resolvedTargetAccountId = await this.bound.resolveSystemAccountByCode(queryable, scope.tenantId, '3300');
     } else if (params.transferChannel === 'wallet' || params.transferChannel === 'instapay') {
       resolvedTargetAccountId = await this.bound.resolveAccountWithFallback(
         queryable,

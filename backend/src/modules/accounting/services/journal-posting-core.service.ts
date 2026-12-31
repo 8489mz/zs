@@ -683,7 +683,7 @@ export class JournalPostingCoreService {
       '5190': 'expense', '5300': 'expense', '6900': 'expense', '6950': 'expense', '3200': 'equity',
       '1150': 'asset', '2150': 'liability', '4300': 'contra_revenue', '4400': 'contra_revenue',
       '7110': 'revenue', '7210': 'expense', '7220': 'expense', '7290': 'expense',
-      '1125': 'asset', '3150': 'equity',
+      '1125': 'asset', '3150': 'equity', '3300': 'equity',
       // R4-A (INV-REST-SALE-MONEY-TRUTH): tips collected are a
       // liability and freelance-courier fees are a payable, never
       // revenue — so both codes are dedicated liabilities.
@@ -723,8 +723,9 @@ export class JournalPostingCoreService {
         '7100': { name_ar: 'إيرادات أخرى', name_en: 'Other Income', type: 'revenue', group: 'income', balance: 'credit' },
         '7200': { name_ar: 'خسائر أو فروق تسوية', name_en: 'Adjustment Losses', type: 'expense', group: 'operating_expenses', balance: 'debit' },
         '7220': { name_ar: 'خسائر إعفاء عجز المناديب', name_en: 'Rep Shortage Waiver Losses', type: 'expense', group: 'operating_expenses', balance: 'debit' },
-        '1125': { name_ar: 'محافظ إلكترونية وتحويلات إنستاباي', name_en: 'Electronic Wallets & InstaPay', type: 'asset', group: 'cash_bank', balance: 'debit' },
+        '1125': { name_ar: 'محافظ إلكترونية وتحويلات', name_en: 'Electronic Wallets & Transfers', type: 'asset', group: 'cash_bank', balance: 'debit' },
         '3150': { name_ar: 'جاري الشريك / مسحوبات المالك', name_en: 'Owner Current Account / Drawings', type: 'equity', group: 'equity', balance: 'debit' },
+        '3300': { name_ar: 'مسحوبات المالك', name_en: 'Owner Drawings', type: 'equity', group: 'equity', balance: 'debit' },
         '6200': { name_ar: 'الرواتب والأجور ومكافأة نهاية الخدمة', name_en: 'Salaries, Wages & EOS', type: 'expense', group: 'operating_expenses', balance: 'debit' },
         '6210': { name_ar: 'تأمينات اجتماعية - حصة صاحب العمل', name_en: 'Employer Social Insurance Expense', type: 'expense', group: 'operating_expenses', balance: 'debit' },
         '2140': { name_ar: 'رواتب ومستحقات مستحقة الدفع', name_en: 'Payroll & Settlements Payable', type: 'liability', group: 'current_liabilities', balance: 'credit' },
@@ -763,6 +764,18 @@ export class JournalPostingCoreService {
         const ownerAccountId = settings?.account_id || (await queryable.selectFrom('accounting_accounts')
           .select('account_id').where('tenant_id', '=', tenantId).executeTakeFirst())?.account_id;
         if (!ownerAccountId) throw new AppError('Accounting foundation must exist before creating system accounts', 'ACCOUNTING_FOUNDATION_REQUIRED', 409);
+        let hasIsCashBankCol = false;
+        if (known.group === 'cash_bank') {
+          const colCheck = await sql<{ exists: boolean }>`
+            SELECT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema()
+                AND table_name = 'accounting_accounts'
+                AND column_name = 'is_cash_bank'
+            ) AS exists
+          `.execute(queryable);
+          hasIsCashBankCol = Boolean(colCheck.rows[0]?.exists);
+        }
         const created = await queryable
           .insertInto('accounting_accounts')
           .values({
@@ -776,10 +789,17 @@ export class JournalPostingCoreService {
             normal_balance: known.balance,
             is_active: true,
             is_system: true,
+            ...(hasIsCashBankCol ? { is_cash_bank: true } : {}),
             created_at: sql`NOW()`,
             updated_at: sql`NOW()`,
           } as any)
-          .onConflict((oc) => oc.columns(['tenant_id', 'code']).doUpdateSet({ is_active: true, updated_at: sql`NOW()` }))
+          .onConflict((oc) =>
+            oc.columns(['tenant_id', 'code']).doUpdateSet({
+              is_active: true,
+              ...(hasIsCashBankCol ? { is_cash_bank: true } : {}),
+              updated_at: sql`NOW()`,
+            } as any),
+          )
           .returning('id')
           .executeTakeFirst();
         if (created?.id) return Number(created.id);
