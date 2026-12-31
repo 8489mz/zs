@@ -45,5 +45,9 @@ assert.ok(repSettle.includes('useState<boolean>(false)'), 'rep settle defaults k
 const vehicle = read('backend/src/modules/delivery-reps/services/van-vehicle-stock-admin.service.ts');
 assert.ok(!vehicle.includes('VAN_OPEN_TRIP_RETURN_REFUSED'), 'vehicle return anytime, incl mid-trip');
 assert.ok(vehicle.includes('loaded_amount'), 'mid-trip return reduces loaded amount');
-
+const shortageCase = read(
+  'backend/src/modules/delivery-reps/services/van-rep-financial-ledger/van-shortage-case.service.ts',
+);
+assert.ok(!shortageCase.includes('vt.settled_at'), 'van_sales_trips has no settled_at column');
+assert.ok(shortageCase.includes("'vt.closed_at as settledAt'"), 'shortage case reads trip closed_at as settledAt');
 console.log('sale-cancel-password: all cases passed');

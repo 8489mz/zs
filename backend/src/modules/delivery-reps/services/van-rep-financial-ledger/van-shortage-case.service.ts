@@ -171,7 +171,7 @@ export class VanShortageCaseService {
           'vt.shift_name as shiftName',
           'vt.business_day as businessDay',
           'vt.opened_at as openedAt',
-          'vt.settled_at as settledAt',
+          'vt.closed_at as settledAt',
           'vt.settled_by as settledById',
           sql<string | null>`coalesce(su.display_name, su.username)`.as('settledByName'),
           'sl.name as sourceWarehouseName',
