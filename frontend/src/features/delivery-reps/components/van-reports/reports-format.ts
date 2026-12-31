@@ -17,6 +17,7 @@ export const PRESET_OPTIONS: Array<{ value: VanReportPreset; label: string }> = 
 
 export const TAB_OPTIONS: Array<{ value: VanReportTabKey; label: string }> = [
   { value: 'sales', label: 'البيع' },
+  { value: 'items', label: 'المبيع بالصنف' },
   { value: 'collections', label: 'تحصيل الآجل' },
   { value: 'returns', label: 'المرتجعات' },
   { value: 'visits', label: 'الزيارات' },

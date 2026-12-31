@@ -15,7 +15,7 @@ export type VanReportPreset =
   | 'last_30_days'
   | 'custom';
 
-export type VanReportTabKey = 'sales' | 'collections' | 'returns' | 'visits' | 'trips';
+export type VanReportTabKey = 'sales' | 'items' | 'collections' | 'returns' | 'visits' | 'trips';
 
 export interface VanReportNamedRef {
   id: number;
@@ -160,6 +160,19 @@ export interface VanReportSaleRow {
   tripId: number | null;
 }
 
+export interface VanReportItemRow {
+  productId: number;
+  productName: string;
+  unitName: string;
+  repName: string;
+  vehicleName: string;
+  openingQty: number;
+  loadedQty: number;
+  soldQty: number;
+  returnedQty: number;
+  remainingQty: number;
+}
+
 export interface VanReportCollectionRow {
   id: number;
   createdAt: string;
@@ -231,6 +244,7 @@ export interface VanReportCustodyRow {
 
 export type VanReportTabRow =
   | VanReportSaleRow
+  | VanReportItemRow
   | VanReportCollectionRow
   | VanReportReturnRow
   | VanReportVisitRow

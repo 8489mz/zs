@@ -67,14 +67,14 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
       className="van-reports-no-print"
       style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end', marginBottom: '12px' }}
     >
-      {(activeTab === 'sales' || activeTab === 'collections' || activeTab === 'returns') && (
+      {(activeTab === 'sales' || activeTab === 'items' || activeTab === 'collections' || activeTab === 'returns') && (
         <div style={{ width: '220px', flex: '0 1 220px', minWidth: '170px' }}>
-          <label style={fieldLabel}>{t('delivery_reps.van_reports.search_customer', 'بحث بالعميل')}</label>
+          <label style={fieldLabel}>{activeTab === 'items' ? t('delivery_reps.van_reports.search_item', 'بحث بالصنف') : t('delivery_reps.van_reports.search_customer', 'بحث بالعميل')}</label>
           <input
             style={searchInput}
             value={filters.search}
             onChange={(event) => setFilter({ search: event.target.value })}
-            placeholder={t('delivery_reps.van_reports.search_customer_placeholder', 'اسم العميل...')}
+            placeholder={activeTab === 'items' ? t('delivery_reps.van_reports.search_item_placeholder', 'اسم الصنف...') : t('delivery_reps.van_reports.search_customer_placeholder', 'اسم العميل...')}
           />
         </div>
       )}

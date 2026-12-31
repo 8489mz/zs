@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type {
   VanReportCustodyRow,
+  VanReportItemRow,
   VanReportTripRow,
   VanReportVisitRow,
 } from '../../api/van-reports.api';
@@ -147,5 +148,46 @@ export function CustodyTable({ rows }: { rows: VanReportCustodyRow[] }) {
         ))}
       </SimpleTable>
     </div>
+  );
+}
+
+export function ItemsTable({ rows }: { rows: VanReportItemRow[] }) {
+  const { t } = useTranslation();
+  return (
+    <SimpleTable
+      empty={rows.length === 0}
+      colWidths={['26%', '14%', '12%', '12%', '12%', '12%', '12%']}
+      columns={[
+        t('delivery_reps.van_reports.col_item', 'الصنف'),
+        t('delivery_reps.van_reports.col_rep_vehicle', 'المندوب / العربية'),
+        t('delivery_reps.van_reports.custody_opening', 'افتتاحي'),
+        t('delivery_reps.van_reports.custody_loaded', 'محمّل'),
+        t('delivery_reps.van_reports.custody_sold', 'مباع'),
+        t('delivery_reps.van_reports.custody_returned', 'مرتجع'),
+        t('delivery_reps.van_reports.col_remaining', 'المتبقي'),
+      ]}
+    >
+      {rows.map((row, index) => (
+        <tr key={`${row.productId}-${row.vehicleName}-${index}`}>
+          <td style={td}>
+            <strong>{row.productName}</strong>
+            <span style={sub}>{row.unitName}</span>
+          </td>
+          <td style={td}>
+            {row.repName}
+            {row.vehicleName && <span style={sub}>{row.vehicleName}</span>}
+          </td>
+          <td style={td}>{qty(row.openingQty)}</td>
+          <td style={td}>{qty(row.loadedQty)}</td>
+          <td style={td}>
+            <strong>{qty(row.soldQty)}</strong>
+          </td>
+          <td style={td}>{qty(row.returnedQty)}</td>
+          <td style={td}>
+            <strong>{qty(row.remainingQty)}</strong>
+          </td>
+        </tr>
+      ))}
+    </SimpleTable>
   );
 }
