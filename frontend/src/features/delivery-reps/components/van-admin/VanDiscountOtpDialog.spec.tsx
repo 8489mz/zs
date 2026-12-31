@@ -129,6 +129,45 @@ describe('VanDiscountOtpDialog', () => {
             ],
           },
         },
+        {
+          id: 9,
+          codeHint: '64',
+          scope: 'van_discount',
+          repId: 47,
+          repName: 'محمود',
+          reason: null,
+          createdByUserId: 1,
+          createdByName: 'عماد فخري',
+          expiresAt: new Date().toISOString(),
+          consumedAt: new Date().toISOString(),
+          consumedSaleId: 500,
+          consumedDocNo: 'VAN-261230-0005',
+          consumedRepId: 47,
+          consumedRepName: 'محمود',
+          revokedAt: null,
+          createdAt: new Date().toISOString(),
+          status: 'consumed',
+          saleDetails: {
+            saleId: 500,
+            docNo: 'VAN-261230-0005',
+            customerId: 78,
+            customerName: 'سوبر ماركت الهدى',
+            paymentType: 'credit',
+            createdAt: new Date().toISOString(),
+            subtotal: 300,
+            totalDiscount: 30,
+            systemCashDiscount: 0,
+            repDiscount: 30,
+            discountPercent: 10,
+            repDiscountPercent: 10,
+            priceCutAmount: 0,
+            total: 270,
+            discountScope: 'invoice',
+            hasBelowCostItem: false,
+            itemsCount: 1,
+            items: [],
+          },
+        },
       ],
     });
     mockGenerateOtp.mockResolvedValue({
@@ -160,12 +199,18 @@ describe('VanDiscountOtpDialog', () => {
     expect(screen.getByText(/ماركت النيل/)).toBeTruthy();
     expect(screen.queryByTestId('otp-details-panel-10')).toBeNull();
 
-    // Expand consumed OTP details inline
+    // Expand consumed OTP details inline (non-shrinking card + single-open accordion)
+    expect(screen.getByTestId('otp-history-row-10').style.flexShrink).toBe('0');
     fireEvent.click(screen.getByTestId('otp-details-toggle-10'));
     expect(await screen.findByTestId('otp-details-panel-10')).toBeTruthy();
     expect(screen.getByText('زيت عباد الشمس 1 لتر')).toBeTruthy();
     expect(screen.getByText('سكر أبيض 1 كجم')).toBeTruthy();
     expect(screen.getByText(/16%/)).toBeTruthy();
+
+    // Expanding another OTP row automatically collapses the previously opened row
+    fireEvent.click(screen.getByTestId('otp-details-toggle-9'));
+    expect(await screen.findByTestId('otp-details-panel-9')).toBeTruthy();
+    expect(screen.queryByTestId('otp-details-panel-10')).toBeNull();
 
     // Manual refresh button triggers refetch
     fireEvent.click(screen.getByTestId('otp-history-refresh-btn'));
