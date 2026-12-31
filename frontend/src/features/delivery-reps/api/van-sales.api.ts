@@ -24,4 +24,4 @@ export type { VanActiveTripResponse, DriverSaleHistoryItem, CustomerEligibleSale
 
 export type { RepTargetSummary, TripAdminDetails, VanCustomerItineraryItem, FleetFuelLogRecord, FleetOilChangeRecord, FleetMaintenanceAlert, VehicleDriverShiftRecord, InterVanTransferRecord, SupervisorRouteKpiSummary } from '@/features/delivery-reps/api/van-sales/van-sales-types-c';
 
-export type { VanRepFinancialSettlementItem, VanRepLedgerBreakdown, VanRepFinancialLedgerResponse, FmcgPromotion, RouteOptimizationResult, VanFraudRadarEvent, VanRepRiskProfile, VanFraudRadarSummaryResponse } from '@/features/delivery-reps/api/van-sales/van-sales-types-d';
+export type { VanRepFinancialSettlementItem, VanRepLedgerBreakdown, VanRepFinancialLedgerResponse, FmcgPromotion, RouteOptimizationResult, VanFraudRadarEvent, VanRepRiskProfile, VanFraudRadarSummaryResponse, VanDiscountOtpSaleItemDetail, VanDiscountOtpSaleDetails, VanDiscountOtpListItem, VanDiscountOtpListResponse } from '@/features/delivery-reps/api/van-sales/van-sales-types-d';

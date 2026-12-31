@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 46 (26) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 239 (122) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 241 (124) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 72 (39) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 227 (90) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 92 (42) |
@@ -221,6 +221,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-client-tx-idempotency.helper.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/rep-scoped-reads.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-customer-location.helper.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-discount-approval-otp.service.ts` | 1 | raw-sql |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-discount-otp-sale-details.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-breadcrumbs.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-history.slice.ts` | 1 | select |

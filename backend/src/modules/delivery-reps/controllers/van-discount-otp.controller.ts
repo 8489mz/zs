@@ -28,8 +28,20 @@ export class VanDiscountOtpController {
   constructor(private readonly otpService: VanDiscountApprovalOtpService) {}
 
   @Get()
-  async listOtps(@Req() req: RequestWithAuth, @Query('limit') limit?: string) {
-    return this.otpService.listOtps(req.authContext!, limit ? Number(limit) : 30);
+  async listOtps(
+    @Req() req: RequestWithAuth,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.otpService.listOtps(req.authContext!, {
+      limit: limit ? Number(limit) : 30,
+      offset: offset ? Number(offset) : 0,
+      status:
+        status === 'active' || status === 'consumed' || status === 'revoked' || status === 'expired' ? status : 'all',
+      search: search?.trim() || undefined,
+    });
   }
 
   @Post()
