@@ -562,9 +562,7 @@ export class ReportsSummaryService {
       let partners = await this.db
         .selectFrom(table)
         .select(
-          isCust
-            ? ['id', 'name', 'phone', 'balance', 'credit_limit', 'metadata']
-            : ['id', 'name', 'phone', 'balance'],
+          isCust ? ['id', 'name', 'phone', 'balance', 'credit_limit', 'metadata'] : ['id', 'name', 'phone', 'balance'],
         )
         .where('is_active', '=', true)
         .where(this.tenantPredicate(auth))

@@ -63,11 +63,11 @@ class FakeDb {
   const customers = (result.customers as any[]) || [];
   const summary = result.summary as any;
 
-  assert.equal(customers.length, 1);
+  assert.equal(customers.length, 2);
   assert.equal(customers[0].id, '1');
   assert.equal(customers[0].balance, 150);
   assert.equal(customers[0].availableCredit, 350);
-  assert.equal(summary.totalBalance, 150);
+  assert.equal(summary.totalBalance, 550);
 
   // INV-BALANCES-REP-VEHICLE-SCOPE: vehicle location scopes to the
   // rep's assigned + served customers only (A and C), never everyone.

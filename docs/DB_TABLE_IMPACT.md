@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 46 (26) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 241 (124) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 243 (124) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 72 (39) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 227 (90) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 92 (42) |
@@ -271,7 +271,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/reports` | `backend/src/modules/reports/services/daily-commercial-rollup.service.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/services/dynamic-pivot.service.ts` | 2 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/reports-admin.service.ts` | 5 | raw-sql |
-| `modules/reports` | `backend/src/modules/reports/services/reports-summary.service.ts` | 5 | select, join, raw-sql |
+| `modules/reports` | `backend/src/modules/reports/services/reports-summary.service.ts` | 7 | select, join, raw-sql |
 | `modules/returns` | `backend/src/modules/returns/returns-reads.service.ts` | 3 | select, join |
 | `modules/returns` | `backend/src/modules/returns/returns-relief.service.ts` | 1 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-sale-return.service.ts` | 2 | select |
