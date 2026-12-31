@@ -6,6 +6,7 @@ import {
   isCloudSaasOwnerAlertsRuntime,
   OwnerAlertPort,
   type NegativeStockAlertInput,
+  type CashGovernanceAlertInput,
   type OwnerAlertDbHandle,
   type OwnerAlertEventType,
   type OwnerAlertSeverity,
@@ -596,5 +597,44 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   consumeShiftVelocitySummary(tenantId: string, userId: number, shiftId: number): OwnerAlertShiftVelocitySummary {
     this.activeShiftCache.delete(`${tenantId}:${userId}`);
     return this.velocity.consumeShiftSummary(tenantId, userId, shiftId);
+  }
+
+  async enqueueCashGovernanceAlert(trx: OwnerAlertDbHandle, input: CashGovernanceAlertInput): Promise<void> {
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['shift_shortage']])
+    ) {
+      return;
+    }
+    await this.runSafelyInTransaction(trx, async () => {
+      const bundle = await this.resolveActiveBundle(trx, input.tenantId);
+      if (!bundle) return;
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['shift_shortage']);
+      if (recipients.length === 0) return;
+      const escapeHtml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const digits = input.moneyDigits ?? 2;
+      const messageHtml =
+        `<b>${escapeHtml(input.titleAr)}</b>\n` +
+        `المنفّذ: ${escapeHtml(input.actorName)}\n` +
+        `المبلغ: ${Number(input.amount || 0).toFixed(digits)}\n` +
+        `${escapeHtml(input.detailsAr)}`;
+      await this.fanOutOutboxRows(trx, {
+        tenantId: input.tenantId,
+        accountId: input.accountId,
+        recipients,
+        eventType: input.kind,
+        severity: input.severity ?? 'warning',
+        baseDedupeKey: input.dedupeKey,
+        messageHtml,
+        payloadJson: {
+          kind: input.kind,
+          amount: input.amount,
+          actorName: input.actorName,
+          titleAr: input.titleAr,
+          detailsAr: input.detailsAr,
+        },
+      });
+    });
   }
 }

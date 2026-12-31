@@ -392,7 +392,11 @@ export class VanTripLifecycleService {
     return this.tripAdminReads.listTripsForAdmin(tenantId, filters);
   }
 
-  async getTripDetailsForAdmin(tenantId: string, tripId: number, pagination?: { page?: number; pageSize?: number }) {
+  async getTripDetailsForAdmin(
+    tenantId: string,
+    tripId: number,
+    pagination?: { page?: number; pageSize?: number; actorUserId?: number },
+  ) {
     return this.tripAdminReads.getTripDetailsForAdmin(tenantId, tripId, pagination);
   }
 }

@@ -8,6 +8,7 @@ import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 import {
   assertCashDrawerSufficientForPayout,
   resolveSupplierCashSource,
@@ -16,6 +17,11 @@ import { requireMainTreasuryAccountId } from '../../common/utils/main-treasury-a
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
+import { CreateOwnerDrawingDto } from './dto/create-owner-drawing.dto';
+import { CreateTreasuryReconciliationDto } from './dto/create-treasury-reconciliation.dto';
+import { TreasuryOwnerDrawingsService } from './treasury-owner-drawings.service';
+import { TreasuryReconciliationService } from './treasury-reconciliation.service';
+import type { TreasurySliceDeps } from './treasury-slice-deps';
 import { AppError } from '../../common/errors/app-error';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
@@ -45,7 +51,48 @@ export class TreasuryService {
     private readonly audit: AuditService,
     private readonly accountingPosting: AccountingPostingService,
     @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {}
+
+  private ownerDrawingsSliceInstance?: TreasuryOwnerDrawingsService;
+  private reconciliationSliceInstance?: TreasuryReconciliationService;
+
+  private get sliceDeps(): TreasurySliceDeps {
+    return {
+      db: this.db,
+      tx: this.tx,
+      audit: this.audit,
+      accountingPosting: this.accountingPosting,
+      cashDrawerService: this.cashDrawerService,
+      ownerAlerts: this.ownerAlerts,
+      lockAccountingPeriod,
+      tenantBaseCurrency,
+      currencyMoneyDigits,
+      roundMoney,
+      toMinorUnits,
+      fromMinorUnits,
+    };
+  }
+
+  listOwnerDrawings(query: Record<string, unknown>, auth: AuthContext): Promise<Record<string, unknown>> {
+    this.ownerDrawingsSliceInstance ??= new TreasuryOwnerDrawingsService(this.sliceDeps);
+    return this.ownerDrawingsSliceInstance.listOwnerDrawings(query, auth);
+  }
+
+  createOwnerDrawing(payload: CreateOwnerDrawingDto, auth: AuthContext): Promise<Record<string, unknown>> {
+    this.ownerDrawingsSliceInstance ??= new TreasuryOwnerDrawingsService(this.sliceDeps);
+    return this.ownerDrawingsSliceInstance.createOwnerDrawing(payload, auth);
+  }
+
+  getReconciliationOverview(auth: AuthContext): Promise<Record<string, unknown>> {
+    this.reconciliationSliceInstance ??= new TreasuryReconciliationService(this.sliceDeps);
+    return this.reconciliationSliceInstance.getReconciliationOverview(auth);
+  }
+
+  createReconciliation(payload: CreateTreasuryReconciliationDto, auth: AuthContext): Promise<Record<string, unknown>> {
+    this.reconciliationSliceInstance ??= new TreasuryReconciliationService(this.sliceDeps);
+    return this.reconciliationSliceInstance.createReconciliation(payload, auth);
+  }
 
   async listExpenses(query: Record<string, unknown>, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);

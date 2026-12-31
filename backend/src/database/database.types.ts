@@ -7008,4 +7008,39 @@ export interface Database {
     last_value: Generated<string>;
     updated_at: Generated<Date>;
   };
+  treasury_owner_drawings: {
+    id: Generated<number>;
+    tenant_id: string;
+    account_id: string | null;
+    direction: 'withdrawal' | 'injection';
+    amount: string | number;
+    drawing_date: Date | string;
+    cash_source: 'main_treasury' | 'bank' | 'cash_drawer';
+    source_account_id: number;
+    equity_account_id: number;
+    cashier_shift_id: number | null;
+    journal_entry_id: number | null;
+    note: string | null;
+    request_key: string;
+    branch_id: number | null;
+    location_id: number | null;
+    created_by: number | null;
+    created_at: Generated<Date>;
+  };
+  treasury_reconciliations: {
+    id: Generated<number>;
+    tenant_id: string;
+    account_id: string | null;
+    chart_account_id: number;
+    book_balance: string | number;
+    counted_balance: string | number;
+    variance: string | number;
+    owner_drawing_portion: string | number;
+    variance_classification: string;
+    reason: string;
+    journal_entry_id: number | null;
+    request_key: string;
+    created_by: number | null;
+    created_at: Generated<Date>;
+  };
 }

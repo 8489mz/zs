@@ -26,6 +26,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
   const [nightStockApproved, setNightStockApproved] = useState<boolean>(true);
   const [chargeStockVarianceToRep, setChargeStockVarianceToRep] = useState<boolean>(false);
   const [endOdometer, setEndOdometer] = useState<string>('');
+  const [cashDestination, setCashDestination] = useState<'main_treasury' | 'own_shift'>('main_treasury');
   const [notes, setNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string>('');
   const [offlineSyncConfirmed, setOfflineSyncConfirmed] = useState<boolean>(false);
@@ -60,6 +61,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     setNightStockApproved(true);
     setChargeStockVarianceToRep(false);
     setCountedStockMap({});
+    setCashDestination('main_treasury');
     setNotes('');
     setEndOdometer(
       details.trip.endOdometer != null && details.trip.endOdometer > 0
@@ -215,6 +217,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
             : undefined,
         endOdometer: parsedOdometer != null && Number.isFinite(parsedOdometer) ? parsedOdometer : undefined,
         chargeStockVarianceToRep: stockSummary.shortageCount > 0 ? chargeStockVarianceToRep : false,
+        cashDestination: details.actorOpenShift ? cashDestination : 'main_treasury',
         notes: notes.trim() || undefined,
       };
       return idempotency.run((key) => vanSalesApi.settleTripAdmin(tripId, body, key), {
@@ -384,6 +387,38 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
             </div>
           </div>
 
+          {/* Electronic Channels Breakdown (Read-Only Per-Channel Audit Strip) */}
+          {details.electronicBreakdown && details.electronicBreakdown.totalElectronic > 0 && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                gap: '6px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
+                padding: '6px 10px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
+                <span style={{ color: '#475569', fontWeight: 600 }}>إنستاباي</span>
+                <strong style={{ color: '#1d4ed8', fontWeight: 700 }}>{details.electronicBreakdown.instapayTotal.toFixed(2)}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
+                <span style={{ color: '#475569', fontWeight: 600 }}>محافظ إلكترونية</span>
+                <strong style={{ color: '#7c3aed', fontWeight: 700 }}>{details.electronicBreakdown.walletTotal.toFixed(2)}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
+                <span style={{ color: '#475569', fontWeight: 600 }}>تحويل بنكي</span>
+                <strong style={{ color: '#0f766e', fontWeight: 700 }}>{details.electronicBreakdown.bankTransferTotal.toFixed(2)}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
+                <span style={{ color: '#475569', fontWeight: 600 }}>بطاقات POS</span>
+                <strong style={{ color: '#334155', fontWeight: 700 }}>{details.electronicBreakdown.cardTotal.toFixed(2)}</strong>
+              </div>
+            </div>
+          )}
+
           {/* Neon hardening: cancelled invoices on this trip stay
               visible at settlement with their items, so the goods
               are counted back on the van before closing. */}
@@ -518,6 +553,55 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                     boxSizing: 'border-box',
                   }}
                 />
+              </div>
+
+              {/* Cash Remittance Destination Selector */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '7px 9px' }}>
+                <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '5px' }}>
+                  وجهة استلام نقدية المندوب
+                </div>
+                {details.actorOpenShift ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setCashDestination('main_treasury')}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '6px',
+                        border: cashDestination === 'main_treasury' ? '1px solid #170e5e' : '1px solid #cbd5e1',
+                        background: cashDestination === 'main_treasury' ? '#170e5e' : '#ffffff',
+                        color: cashDestination === 'main_treasury' ? '#ffffff' : '#334155',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        boxSizing: 'border-box',
+                      }}
+                    >
+                      الخزينة الرئيسية (1111)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCashDestination('own_shift')}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '6px',
+                        border: cashDestination === 'own_shift' ? '1px solid #170e5e' : '1px solid #cbd5e1',
+                        background: cashDestination === 'own_shift' ? '#170e5e' : '#ffffff',
+                        color: cashDestination === 'own_shift' ? '#ffffff' : '#334155',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        boxSizing: 'border-box',
+                      }}
+                    >
+                      درج ورديتي ({details.actorOpenShift.docNo})
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#170e5e' }}>
+                    الخزينة الرئيسية (1111) — استلام مباشر دون مساس بأدراج الكاشير
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '8px' }}>

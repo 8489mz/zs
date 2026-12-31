@@ -18,7 +18,7 @@
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 27 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
-| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 206 | 167 | 45/73 | delivery-reps |
+| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 207 | 168 | 45/74 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 52 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 45 | 89 | 42/54 | import-sales |
@@ -43,7 +43,7 @@
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
 | [`tradein`](backend/tradein.md) | Primary (Tier 1) | DAG | 4 | 4 | 4/8 | tradein |
-| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/12 | treasury |
+| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 11 | 8 | 4/14 | treasury |
 | [`users`](backend/users.md) | Core (Tier 1) | DAG | 15 | 9 | 4/6 | auth |
 
 ## Frontend Features (40)
@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 25 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 29 | 4 | 3 | 6 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 314 | 20 | 17 | 86 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 315 | 20 | 17 | 86 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 99 | 12 | 7 | 15 | inventory |
@@ -88,5 +88,5 @@
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |
 | [`tradein`](frontend/tradein.md) | DAG | 10 | 1 | 1 | 0 | tradein |
-| [`treasury`](frontend/treasury.md) | DAG | 19 | 2 | 1 | 2 | treasury |
+| [`treasury`](frontend/treasury.md) | DAG | 21 | 2 | 1 | 2 | treasury |
 | [`updates`](frontend/updates.md) | DAG | 6 | 1 | 0 | 2 | settings |

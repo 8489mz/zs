@@ -245,6 +245,7 @@ function buildTreasuryGlReconciliationQuery(
         CASE
           WHEN a.id = s.cash_account_id OR (s.cash_account_id IS NULL AND a.code = '1110') THEN 'drawer'
           WHEN a.code = '1111' THEN 'safe'
+          WHEN a.code = '1125' THEN 'wallet'
           WHEN a.id = s.bank_account_id OR (s.bank_account_id IS NULL AND a.code = '1120') THEN 'bank'
         END AS role
       FROM accounting_accounts a
@@ -256,6 +257,7 @@ function buildTreasuryGlReconciliationQuery(
           a.id = s.cash_account_id
           OR (s.cash_account_id IS NULL AND a.code = '1110')
           OR a.code = '1111'
+          OR a.code = '1125'
           OR a.id = s.bank_account_id
           OR (s.bank_account_id IS NULL AND a.code = '1120')
         )

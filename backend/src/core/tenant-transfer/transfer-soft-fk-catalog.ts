@@ -560,6 +560,18 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
     mode: 'exempt',
     reason: 'External Telegram Bot API chat identifier snapshot (ephemeral outbox skipped in remap)',
   },
+
+  // Treasury Owner Drawings & Vault Reconciliations (Migration 0400)
+  'treasury_owner_drawings.source_account_id': { mode: 'remap', targetTable: 'accounting_accounts' },
+  'treasury_owner_drawings.equity_account_id': { mode: 'remap', targetTable: 'accounting_accounts' },
+  'treasury_owner_drawings.cashier_shift_id': { mode: 'remap', targetTable: 'cashier_shifts' },
+  'treasury_owner_drawings.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'treasury_owner_drawings.request_key': { mode: 'exempt', reason: 'Client-generated idempotency key' },
+  'treasury_owner_drawings.branch_id': { mode: 'remap', targetTable: 'branches' },
+  'treasury_owner_drawings.location_id': { mode: 'remap', targetTable: 'stock_locations' },
+  'treasury_reconciliations.chart_account_id': { mode: 'remap', targetTable: 'accounting_accounts' },
+  'treasury_reconciliations.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'treasury_reconciliations.request_key': { mode: 'exempt', reason: 'Client-generated idempotency key' },
 };
 
 /**

@@ -10,7 +10,12 @@ import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
 import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanDayCashKpi, type VanTripSummary } from './van-trip-types';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
-import { loadOrdinaryCustodyRefundRows, type SettlementHelpersService } from './settlement-helpers.service';
+import {
+  loadOrdinaryCustodyRefundRows,
+  resolveSettlementBranchId,
+  type SettlementHelpersService,
+} from './settlement-helpers.service';
+import { computeTripElectronicChannelBreakdown, loadActorOpenShift } from './van-channel-breakdown.helper';
 
 @Injectable()
 export class TripAdminReadsService {
@@ -463,7 +468,11 @@ export class TripAdminReadsService {
   /**
    * Admin detailed audit of a single van trip, including all sales (with GPS), collections (with GPS), and returns.
    */
-  async getTripDetailsForAdmin(tenantId: string, tripId: number, pagination?: { page?: number; pageSize?: number }) {
+  async getTripDetailsForAdmin(
+    tenantId: string,
+    tripId: number,
+    pagination?: { page?: number; pageSize?: number; actorUserId?: number },
+  ) {
     const { page, pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize);
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
@@ -824,7 +833,7 @@ export class TripAdminReadsService {
     });
     const timezone = await getTenantTimezone(this.anyDb, tenantId);
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
-    const [dayBuckets, expensesRow] = await Promise.all([
+    const [dayBuckets, expensesRow, electronicBreakdown, settleBranchId] = await Promise.all([
       this.computeTripDayBuckets(this.anyDb, tenantId, tripId, timezone, bookDigits),
       this.anyDb
         .selectFrom('van_trip_expenses')
@@ -832,7 +841,15 @@ export class TripAdminReadsService {
         .where('trip_id', '=', tripId)
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst(),
+      computeTripElectronicChannelBreakdown(this.anyDb, tenantId, tripId, bookDigits, roundMoney),
+      resolveSettlementBranchId(
+        this.anyDb,
+        tenantId,
+        Number(trip.vanLocationId),
+        Number(trip.sourceWarehouseId || 0),
+      ).catch(() => null),
     ]);
+    const actorOpenShift = await loadActorOpenShift(this.anyDb, tenantId, pagination?.actorUserId, settleBranchId);
     const totalExpenses = roundMoney(Number(expensesRow?.totalExpenses || 0), bookDigits);
     const expectedCash = roundMoney(Number(trip.cashCollected || 0) - totalExpenses, bookDigits);
 
@@ -855,6 +872,8 @@ export class TripAdminReadsService {
       totalExpenses,
       expectedCash,
       timezone,
+      electronicBreakdown,
+      actorOpenShift,
       // P1-33: a negative expectation means the rep funded trip
       // expenses beyond the collected cash; surface the amount owed
       // TO him beside the signed expectation the settle modal uses.

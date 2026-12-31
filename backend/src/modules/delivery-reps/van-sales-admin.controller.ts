@@ -75,6 +75,7 @@ import {
   CreateVehicleDto,
   RejectWithReasonDto,
   GrantLateDiscountDto,
+  ReclassifyFieldCollectionDto,
   ReverseFieldCollectionDto,
   ResolveVehicleStockCountDto,
   ReturnVehicleStockDto,
@@ -941,6 +942,24 @@ export class VanSalesAdminController {
     const { tenantId, accountId } = requireTenantScope(req.authContext!);
     if (!this.vanPaymentReversalService) throw new Error('VanPaymentReversalService is not wired');
     return this.vanPaymentReversalService.reverseFieldCollection(tenantId, accountId, id, body, req.authContext!);
+  }
+
+  @Post('collections/:id/reclassify-channel')
+  @RequirePermissions('deliveryRepsAdmin')
+  async reclassifyFieldCollectionChannel(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReclassifyFieldCollectionDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    if (!this.vanPaymentReversalService) throw new Error('VanPaymentReversalService is not wired');
+    return this.vanPaymentReversalService.reclassifyFieldCollectionChannel(
+      tenantId,
+      accountId,
+      id,
+      body,
+      req.authContext!,
+    );
   }
 
   // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed

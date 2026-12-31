@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
+import { requireMainTreasuryAccountId } from '../../../../common/utils/main-treasury-account.util';
 import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from '../../van-settlement-split.engine';
 import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
@@ -364,41 +365,17 @@ export class SettlementHelpersService {
       // unique index, so a retried day collides instead of doubling);
       // without it the legacy per-trip key is kept.
       businessDay?: string;
+      // INV-VAN-SETTLE-CASH-DESTINATION: explicit settlement destination.
+      // 'main_treasury' posts directly to Safe 1111 (never touches POS drawer shifts);
+      // 'own_shift' requires the actor's OWN open shift (never falls back to another cashier);
+      // omitted preserves legacy behavior for driver-portal and existing callers.
+      cashDestination?: 'main_treasury' | 'own_shift';
     },
   ): Promise<void> {
-    const { tenantId, accountId, tripId, amount, branchId } = params;
+    const { tenantId, accountId, tripId, amount, branchId, cashDestination } = params;
     type ShiftRow = { id: number; branch_id: number | null; location_id: number | null };
     let shift: ShiftRow | undefined;
-    // INV-VAN-SETTLE-BRANCH-AND-SHIFT-RESOLUTION: when branchId is known,
-    // keep strict branch matching; when branchId is null (legacy fleet
-    // vehicles created without a branch), match the actor's or tenant's open
-    // shift rather than requiring cashier_shifts.branch_id IS NULL.
     const applyBranchFilter = (qb: any) => (branchId == null ? qb : qb.where('branch_id', '=', branchId));
-    if (params.actorUserId > 0) {
-      shift = await applyBranchFilter(
-        trx
-          .selectFrom('cashier_shifts')
-          .select(['id', 'branch_id', 'location_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('status', '=', 'open')
-          .where('opened_by', '=', params.actorUserId),
-      )
-        .orderBy('id', 'desc')
-        .forUpdate()
-        .executeTakeFirst();
-    }
-    if (!shift) {
-      shift = await applyBranchFilter(
-        trx
-          .selectFrom('cashier_shifts')
-          .select(['id', 'branch_id', 'location_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('status', '=', 'open'),
-      )
-        .orderBy('id', 'desc')
-        .forUpdate()
-        .executeTakeFirst();
-    }
 
     const requestKey = params.businessDay
       ? `rep-remittance:trip:${tripId}:day:${params.businessDay}`
@@ -407,16 +384,41 @@ export class SettlementHelpersService {
       ? `توريد نقدية مندوب ${params.repName} - رحلة #${tripId} — يوم ${params.businessDay}`
       : `توريد نقدية مندوب ${params.repName} - رحلة #${tripId}`;
 
+    if (cashDestination !== 'main_treasury') {
+      if (params.actorUserId > 0) {
+        shift = await applyBranchFilter(
+          trx
+            .selectFrom('cashier_shifts')
+            .select(['id', 'branch_id', 'location_id'])
+            .where('tenant_id', '=', tenantId)
+            .where('status', '=', 'open')
+            .where('opened_by', '=', params.actorUserId),
+        )
+          .orderBy('id', 'desc')
+          .forUpdate()
+          .executeTakeFirst();
+      }
+      // Only legacy callers (cashDestination omitted) fall back to another cashier's open shift.
+      if (!shift && cashDestination !== 'own_shift') {
+        shift = await applyBranchFilter(
+          trx
+            .selectFrom('cashier_shifts')
+            .select(['id', 'branch_id', 'location_id'])
+            .where('tenant_id', '=', tenantId)
+            .where('status', '=', 'open'),
+        )
+          .orderBy('id', 'desc')
+          .forUpdate()
+          .executeTakeFirst();
+      }
+    }
+
     if (!shift) {
-      // wholesale_van carries cashDrawer by default now (office day
-      // shift: opening cash + rep remittances), so a settle with no
-      // open shift fails closed with OPEN_SHIFT_REQUIRED — the cash
-      // must land in the day drawer, not bypass it. Direct treasury
-      // remittance survives ONLY for a wholesale_van tenant whose
-      // cashDrawer was explicitly hidden by a super-admin override
-      // (granted=false): that tenant cannot open a shift at all.
-      let allowDirectTreasuryRemittance = false;
-      if (typeof trx?.executeQuery === 'function') {
+      let allowDirectTreasuryRemittance = cashDestination === 'main_treasury';
+      let directChartAccountId: number | undefined;
+      if (cashDestination === 'main_treasury') {
+        directChartAccountId = await requireMainTreasuryAccountId(trx, tenantId);
+      } else if (cashDestination !== 'own_shift' && typeof trx?.executeQuery === 'function') {
         const tablesRes = await sql<{ tenants_tbl: string | null; overrides_tbl: string | null }>`
           select
             to_regclass('public.tenants')::text as tenants_tbl,
@@ -434,11 +436,6 @@ export class SettlementHelpersService {
           if (activityType === 'wholesale_van') {
             let cashDrawerExplicitlyHidden = false;
             if (tablesRes.rows?.[0]?.overrides_tbl) {
-              // INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE: the overrides
-              // table's column is feature_code (migration 0336) — a
-              // wrong column name here made every no-shift
-              // wholesale_van settle fail in production, where the
-              // table exists, and left the trip open.
               const ov = await sql<{ granted: boolean }>`
                 select granted
                 from tenant_feature_overrides
@@ -454,7 +451,13 @@ export class SettlementHelpersService {
         }
       }
       if (!allowDirectTreasuryRemittance) {
-        throw new AppError('يجب فتح وردية على الفرع قبل توريد نقدية المندوب', 'OPEN_SHIFT_REQUIRED', 400);
+        throw new AppError(
+          cashDestination === 'own_shift'
+            ? 'لا توجد وردية مفتوحة باسمك حالياً؛ اختر التوريد للخزينة الرئيسية أو افتح ورديتك أولاً'
+            : 'يجب فتح وردية على الفرع قبل توريد نقدية المندوب',
+          'OPEN_SHIFT_REQUIRED',
+          400,
+        );
       }
       const existingDirect = await trx
         .selectFrom('treasury_transactions')
@@ -468,7 +471,7 @@ export class SettlementHelpersService {
           accountId,
           txnType: 'rep_cash_remittance',
           amount,
-          note,
+          note: cashDestination === 'main_treasury' ? `${note} — الخزينة الرئيسية` : note,
           referenceType: 'van_trip',
           referenceId: tripId,
           branchId,
@@ -476,6 +479,7 @@ export class SettlementHelpersService {
           createdBy: params.createdBy,
           paymentChannel: 'cash',
           requestKey,
+          ...(directChartAccountId ? { chartAccountId: directChartAccountId } : {}),
         });
       }
       return;

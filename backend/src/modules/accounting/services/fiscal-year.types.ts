@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
 
 // D6 (INV-DTO-ACCOUNTING-25): converted from interfaces to decorated
 // classes in place (DTO contract Rule 5). Reopen reason is required:
@@ -28,6 +28,10 @@ export class CloseFiscalYearDto {
   @IsInt()
   @Min(1)
   retainedEarningsAccountId?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  closeOwnerDrawings?: boolean;
 
   @IsOptional()
   @IsString()
@@ -112,6 +116,13 @@ export interface FiscalYearPreviewResult {
     code: string;
     name_ar: string;
   } | null;
+  ownerDrawingsAccount?: {
+    id: number;
+    code: string;
+    name_ar: string;
+    balance: number;
+  } | null;
+  closeOwnerDrawings?: boolean;
   revenueAccounts: FiscalYearAccountBalance[];
   expenseAccounts: FiscalYearAccountBalance[];
   proposedClosingLines: ProposedClosingLine[];

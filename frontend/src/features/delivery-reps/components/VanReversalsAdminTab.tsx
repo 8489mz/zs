@@ -11,6 +11,7 @@ import type {
   VanReversalItem,
   VanReversibleCollection,
 } from "../api/van-sales/van-sales-types-b";
+import { VanReclassifyCollectionModal } from "./VanReclassifyCollectionModal";
 
 const KIND_LABELS: Record<VanReversalItem["kind"], string> = {
   invoice_cancel: "فاتورة ملغية",
@@ -66,6 +67,8 @@ export function VanReversalsAdminTab() {
   const [reversing, setReversing] = useState<VanReversibleCollection | null>(
     null,
   );
+  const [reclassifying, setReclassifying] =
+    useState<VanReversibleCollection | null>(null);
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [discounting, setDiscounting] = useState<VanDiscountableInvoice | null>(
@@ -661,13 +664,22 @@ export function VanReversalsAdminTab() {
                   <td style={td}>{collection.repName || "—"}</td>
                   <td style={td}>{collection.customerName || "—"}</td>
                   <td style={td}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setReversing(collection)}
-                    >
-                      عكس الدفعة
-                    </Button>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "nowrap" }}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setReclassifying(collection)}
+                      >
+                        تغيير القناة
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setReversing(collection)}
+                      >
+                        عكس الدفعة
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -677,6 +689,10 @@ export function VanReversalsAdminTab() {
           </table>
         </div>
       </section>
+      <VanReclassifyCollectionModal
+        collection={reclassifying}
+        onClose={() => setReclassifying(null)}
+      />
       <StandardDialog
         open={Boolean(reversing)}
         title="عكس دفعة تحصيل"

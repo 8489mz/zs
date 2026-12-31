@@ -5,6 +5,11 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 import { applyCustomerSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
+import {
+  recordTreasuryTransaction,
+  type TreasuryPaymentChannel,
+  type TreasuryTransactionExecutor,
+} from '../../../common/utils/treasury-transaction-writer';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService, AccountingTenantFoundationService } from './van-common.util';
@@ -506,5 +511,280 @@ export class VanPaymentReversalService {
       counts.set(rep, (counts.get(rep) || 0) + 1);
     }
     return [...counts.entries()].map(([repName, count]) => ({ repName, count })).sort((a, b) => b.count - a.count);
+  }
+
+  /**
+   * Reclassifies the payment channel of an open-trip field collection (e.g. cash <-> instapay/wallet/bank)
+   * in ONE atomic step without polluting the customer's subledger statement.
+   *
+   * - Refuses settled or submitted trips and already-reversed collections.
+   * - Leaves customer balance and customer_ledger untouched (the customer paid the same amount).
+   * - When crossing cash <-> electronic, updates van_sales_trips counters, posts an immutable
+   *   GL reclassification journal (Dr Bank 1120 / Cr Rep Custody 1130 or mirror), and writes
+   *   the matching bank treasury_transactions row so TREASURY_GL_RECONCILIATION stays zero-drift.
+   * - Admin/super_admin may execute directly; other supervisors confirm via supervisorPassword.
+   */
+  async reclassifyFieldCollectionChannel(
+    tenantId: string,
+    accountId: string,
+    paymentId: number,
+    payload: {
+      newChannel: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+      reason: string;
+      transferReference?: string;
+      supervisorPassword?: string;
+    },
+    auth: AuthContext,
+  ) {
+    const reason = String(payload.reason || '').trim();
+    if (reason.length < 3) {
+      throw new AppError('سبب تغيير قناة التحصيل إجباري — اكتب سبباً واضحاً', 'RECLASSIFY_REASON_REQUIRED', 400);
+    }
+    let actorLabel = auth.username || String(auth.userId || '');
+    const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
+    if (!isAdmin || String(payload.supervisorPassword || '').trim()) {
+      if (!String(payload.supervisorPassword || '').trim()) {
+        throw new AppError(
+          'يرجى إدخال كلمة مرور المشرف لتأكيد تغيير قناة التحصيل',
+          'SUPERVISOR_PASSWORD_REQUIRED',
+          400,
+        );
+      }
+      const authorized = await authorizeManagerSecret(this.db, auth, payload.supervisorPassword!);
+      actorLabel = authorized.authorizedByName;
+    }
+
+    const toTreasuryChannel = (ch: string): TreasuryPaymentChannel =>
+      ch === 'instapay' ? 'instapay' : ch === 'vodafone_cash' || ch === 'wallet' ? 'wallet' : 'bank';
+
+    const channelLabelAr = (ch: string): string =>
+      ch === 'cash'
+        ? 'نقدي (كاش)'
+        : ch === 'instapay'
+          ? 'إنستاباي'
+          : ch === 'vodafone_cash' || ch === 'wallet'
+            ? 'محفظة إلكترونية'
+            : 'تحويل بنكي';
+
+    return await this.db.transaction().execute(async (trx) => {
+      const trxAny: Kysely<any> = trx;
+      const payment = await trxAny
+        .selectFrom('customer_payments')
+        .selectAll()
+        .where('id', '=', paymentId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!payment || !payment.van_trip_id || !payment.rep_id) {
+        throw new AppError('دفعة التحصيل الميداني غير موجودة', 'PAYMENT_NOT_FOUND', 404);
+      }
+      const amount = Number(payment.amount || 0);
+      if (!(amount > 0)) {
+        throw new AppError('قيمة الدفعة غير صالحة لإعادة التصنيف', 'PAYMENT_NOT_REVERSIBLE', 409);
+      }
+
+      const priorReversal = await trxAny
+        .selectFrom('journal_entries')
+        .select(['id'])
+        .where('source_type', '=', 'van_field_collection_reversal')
+        .where('source_id', '=', paymentId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      if (priorReversal) {
+        throw new AppError('لا يمكن تغيير قناة دفعة تم عكسها مسبقاً', 'PAYMENT_ALREADY_REVERSED', 409);
+      }
+
+      const trip = await trxAny
+        .selectFrom('van_sales_trips')
+        .selectAll()
+        .where('id', '=', Number(payment.van_trip_id))
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (
+        !trip ||
+        trip.status !== 'open' ||
+        trip.settlement_status === 'settled' ||
+        trip.settlement_status === 'submitted_by_rep'
+      ) {
+        throw new AppError(
+          'تم إغلاق رحلة الدفعة أو تقديمها للتصفية — لا يمكن تعديل قناة التحصيل بعد التصفية',
+          'TRIP_ALREADY_SETTLED',
+          409,
+        );
+      }
+
+      const oldChannel = String(payment.payment_channel || 'cash')
+        .trim()
+        .toLowerCase();
+      const newChannel = String(payload.newChannel || '')
+        .trim()
+        .toLowerCase();
+      if (oldChannel === newChannel) {
+        throw new AppError('القناة الجديدة مطابقة للقناة المسجلة حالياً', 'SAME_PAYMENT_CHANNEL', 400);
+      }
+
+      const wasElectronic = oldChannel !== 'cash';
+      const nowElectronic = newChannel !== 'cash';
+      const nextTransferRef = nowElectronic
+        ? String(payload.transferReference || '').trim() || payment.transfer_reference || null
+        : null;
+
+      await trxAny
+        .updateTable('customer_payments')
+        .set({
+          payment_channel: newChannel,
+          transfer_reference: nextTransferRef,
+          transfer_review_status: nowElectronic ? 'pending_review' : null,
+          transfer_reviewed_by: null,
+          transfer_reviewed_at: null,
+        })
+        .where('id', '=', paymentId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+
+      let journalEntryId: number | null = null;
+      if (wasElectronic !== nowElectronic) {
+        await trxAny
+          .updateTable('van_sales_trips')
+          .set(
+            nowElectronic
+              ? {
+                  cash_collected: sql`COALESCE(cash_collected, 0) - ${amount}`,
+                  total_instapay_collections: sql`COALESCE(total_instapay_collections, 0) + ${amount}`,
+                  updated_at: sql`NOW()`,
+                }
+              : {
+                  cash_collected: sql`COALESCE(cash_collected, 0) + ${amount}`,
+                  total_instapay_collections: sql`COALESCE(total_instapay_collections, 0) - ${amount}`,
+                  updated_at: sql`NOW()`,
+                },
+          )
+          .where('id', '=', Number(trip.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
+
+        await this.accountingPosting.ensureTenantFoundationForScope(trx, { tenantId, accountId });
+        const settings = await trxAny
+          .selectFrom('accounting_settings')
+          .select(['bank_account_id', 'customer_receivable_account_id'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', 1)
+          .executeTakeFirst();
+        const bankAccountId =
+          Number(settings?.bank_account_id || 0) ||
+          (await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1120'));
+        const receivableAccountId =
+          Number(settings?.customer_receivable_account_id || 0) ||
+          (await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1130'));
+
+        const vanLoc = trip.van_location_id
+          ? await trxAny
+              .selectFrom('stock_locations')
+              .select(['branch_id'])
+              .where('id', '=', Number(trip.van_location_id))
+              .where('tenant_id', '=', tenantId)
+              .executeTakeFirst()
+          : null;
+        const branchId = vanLoc?.branch_id ? Number(vanLoc.branch_id) : null;
+        const locationId = trip.van_location_id ? Number(trip.van_location_id) : null;
+
+        const desc = `إعادة تصنيف قناة تحصيل ميداني #${paymentId} (${channelLabelAr(oldChannel)} ← ${channelLabelAr(newChannel)}) — السبب: ${reason}`;
+        journalEntryId = await this.accountingPosting.postDomainJournal(trx, {
+          sourceType: 'van_field_collection_reclassification',
+          sourceId: paymentId,
+          tenantId,
+          accountId,
+          entryDate: new Date(),
+          description: desc,
+          branchId,
+          locationId,
+          createdBy: auth.userId ?? null,
+          postedBy: auth.userId ?? null,
+          lines: nowElectronic
+            ? [
+                {
+                  accountId: bankAccountId,
+                  description: desc,
+                  debit: amount,
+                  credit: 0,
+                  partnerType: 'none',
+                  partnerId: null,
+                  branchId,
+                  locationId,
+                },
+                {
+                  accountId: receivableAccountId,
+                  description: `تحويل عهدة نقدية مندوب إلى تحصيل إلكتروني — دفعة #${paymentId}`,
+                  debit: 0,
+                  credit: amount,
+                  partnerType: 'none',
+                  partnerId: null,
+                  branchId,
+                  locationId,
+                  controlAccountCustody: true,
+                },
+              ]
+            : [
+                {
+                  accountId: receivableAccountId,
+                  description: `إعادة تصنيف تحصيل إلكتروني إلى عهدة نقدية مندوب — دفعة #${paymentId}`,
+                  debit: amount,
+                  credit: 0,
+                  partnerType: 'none',
+                  partnerId: null,
+                  branchId,
+                  locationId,
+                  controlAccountCustody: true,
+                },
+                {
+                  accountId: bankAccountId,
+                  description: desc,
+                  debit: 0,
+                  credit: amount,
+                  partnerType: 'none',
+                  partnerId: null,
+                  branchId,
+                  locationId,
+                },
+              ],
+        });
+
+        await recordTreasuryTransaction(trx as unknown as TreasuryTransactionExecutor, {
+          tenantId,
+          accountId,
+          txnType: 'van_field_collection_reclassification',
+          amount: nowElectronic ? amount : -amount,
+          note: desc,
+          referenceType: 'van_field_collection_reclassification',
+          referenceId: paymentId,
+          branchId,
+          locationId,
+          createdBy: auth.userId ?? null,
+          paymentChannel: toTreasuryChannel(nowElectronic ? newChannel : oldChannel),
+          chartAccountId: bankAccountId,
+          requestKey: `van-col-reclass:${paymentId}:${journalEntryId}`,
+        });
+      }
+
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'إعادة تصنيف قناة تحصيل ميداني',
+          `عدّل ${actorLabel} قناة التحصيل الميداني #${paymentId} بمبلغ ${amount} على الرحلة #${Number(payment.van_trip_id)} من (${channelLabelAr(oldChannel)}) إلى (${channelLabelAr(newChannel)})${nextTransferRef ? ` — مرجع ${nextTransferRef}` : ''} — السبب: ${reason}`,
+          { userId: auth.userId ?? null, tenantId, accountId },
+        );
+      }
+
+      return {
+        ok: true,
+        paymentId,
+        oldChannel,
+        newChannel,
+        amount,
+        transferReference: nextTransferRef,
+        journalEntryId,
+      };
+    });
   }
 }

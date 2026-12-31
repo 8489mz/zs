@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, Optional }
 import { Kysely, sql } from '../../database/kysely';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AuditService } from '../../core/audit/audit.service';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -63,6 +64,7 @@ export class AccountingService {
     private readonly accountingTenantFoundation: AccountingTenantFoundationService,
     @Optional() private readonly accountingPosting?: AccountingPostingService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {
     this.journalsReadService = new AccountingJournalsReadService({
       db: this.db,
@@ -75,6 +77,7 @@ export class AccountingService {
       accountingTenantFoundation: this.accountingTenantFoundation,
       accountingPosting: this.accountingPosting,
       audit: this.audit,
+      ownerAlerts: this.ownerAlerts,
       assertAccountingAccess: this.assertAccountingAccess.bind(this),
       assertJournalReferences: this.journalsReadService.assertJournalReferences.bind(this.journalsReadService),
       assertNotInLockedPeriod: this.journalsReadService.assertNotInLockedPeriod.bind(this.journalsReadService),

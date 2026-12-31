@@ -24,8 +24,10 @@ export const fiscalYearsApi = {
       body: JSON.stringify(payload),
     }),
 
-  previewClose: (id: number) =>
-    http<FiscalYearPreview>(`/api/accounting/fiscal-years/${id}/preview-close`),
+  previewClose: (id: number, options?: { closeOwnerDrawings?: boolean }) => {
+    const qs = options?.closeOwnerDrawings ? '?closeOwnerDrawings=true' : '';
+    return http<FiscalYearPreview>(`/api/accounting/fiscal-years/${id}/preview-close${qs}`);
+  },
 
   executeClose: (id: number, payload: CloseFiscalYearPayload) =>
     http<{ success: boolean; message: string; closingEntryId: number; netProfitLoss: number; isProfit: boolean }>(

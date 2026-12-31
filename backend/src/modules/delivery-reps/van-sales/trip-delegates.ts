@@ -93,7 +93,11 @@ export class TripDelegatesService {
     return this.getTripLifecycle().listTripsForAdmin(tenantId, filters);
   }
 
-  async getTripDetailsForAdmin(tenantId: string, tripId: number, pagination?: { page?: number; pageSize?: number }) {
+  async getTripDetailsForAdmin(
+    tenantId: string,
+    tripId: number,
+    pagination?: { page?: number; pageSize?: number; actorUserId?: number },
+  ) {
     return this.getTripLifecycle().getTripDetailsForAdmin(tenantId, tripId, pagination);
   }
 

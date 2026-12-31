@@ -60,6 +60,13 @@ export interface FiscalYearPreview {
     code: string;
     name_ar: string;
   } | null;
+  ownerDrawingsAccount?: {
+    id: number;
+    code: string;
+    name_ar: string;
+    balance: number;
+  } | null;
+  closeOwnerDrawings?: boolean;
   revenueAccounts: FiscalYearAccountBalance[];
   expenseAccounts: FiscalYearAccountBalance[];
   proposedClosingLines: ProposedClosingLine[];
@@ -74,6 +81,7 @@ export interface CreateFiscalYearPayload {
 
 export interface CloseFiscalYearPayload {
   retainedEarningsAccountId?: number;
+  closeOwnerDrawings?: boolean;
   notes?: string;
 }
 
