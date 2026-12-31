@@ -4,7 +4,7 @@ import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { requireMainTreasuryAccountId } from '../../common/utils/main-treasury-account.util';
-import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
+import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
 import { setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import {
@@ -121,10 +121,7 @@ export class TreasuryOwnerDrawingsService {
       id: String(r.id),
       direction: r.direction,
       amount: this.deps.roundMoney(Number(r.amount || 0), digits),
-      date:
-        r.drawing_date instanceof Date
-          ? r.drawing_date.toISOString().slice(0, 10)
-          : String(r.drawing_date).slice(0, 10),
+      date: normalizePgDateOnly(r.drawing_date),
       cashSource: r.cash_source,
       sourceAccountId: String(r.source_account_id),
       sourceAccountCode: r.source_account_code || '',

@@ -10,7 +10,7 @@ import type { Database } from '../database.types';
  *    account created lazily without the cash/bank flag, and seeds `1125` for tenants that
  *    already have an initialized chart of accounts (1100/1110).
  *
- * No separate CREATE INDEX statements inside Kysely's transaction (>0373 deploy-safety rule);
+ * No separate index DDL statements inside Kysely's transaction (>0373 deploy-safety rule);
  * uniqueness constraints are inline on CREATE TABLE.
  */
 export async function up(db: Kysely<Database>): Promise<void> {

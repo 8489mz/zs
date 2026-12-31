@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
-import { CustomSelect } from '@/shared/components/CustomSelect';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/components/system-alert';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -177,6 +177,9 @@ export function VanReclassifyCollectionModal({ collection, onClose }: Props) {
               <input
                 type="password"
                 autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
                 value={supervisorPassword}
                 onChange={(e) => setSupervisorPassword(e.target.value)}
                 style={inputStyle}

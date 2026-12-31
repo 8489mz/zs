@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
-import { CustomSelect } from '@/shared/components/CustomSelect';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { Button } from '@/shared/ui/button';
 import { DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import { toast } from '@/shared/components/system-alert';
