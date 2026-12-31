@@ -374,6 +374,21 @@ export const vanAdminTripsApi = {
     });
   },
 
+  reclassifyFieldSaleChannel: async (
+    id: number,
+    payload: {
+      newChannel: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+      reason: string;
+      transferReference?: string;
+      supervisorPassword?: string;
+    },
+  ): Promise<{ ok: boolean; saleId: number; docNo: string; oldChannel: string; newChannel: string; amount: number; journalEntryId: number | null }> => {
+    return http(`/api/van-sales/admin/invoices/${id}/reclassify-channel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed
   // discount on a posted open-trip invoice; invoice never edited.
   grantLateDiscount: async (

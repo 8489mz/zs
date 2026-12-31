@@ -199,6 +199,10 @@ export const INTERNAL_CODE_LABELS: Record<string, InternalCodeLabel> = {
     ar: 'إعادة تصنيف قناة تحصيل ميداني',
     en: 'Field Collection Channel Reclassification',
   },
+  van_field_sale_reclassification: {
+    ar: 'إعادة تصنيف قناة فاتورة ميدانية',
+    en: 'Field Sale Channel Reclassification',
+  },
   van_field_return: { ar: 'مرتجع ميداني', en: 'Field Return' },
   van_late_discount: { ar: 'خصم لاحق معتمد', en: 'Approved Late Discount' },
   van_load_transfer: { ar: 'تحميل سيارة توزيع', en: 'Van Load Transfer' },

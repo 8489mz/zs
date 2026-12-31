@@ -11,7 +11,11 @@ import type {
   VanReversalItem,
   VanReversibleCollection,
 } from "../api/van-sales/van-sales-types-b";
-import { VanReclassifyCollectionModal } from "./VanReclassifyCollectionModal";
+import {
+  normalizeReclassifiableChannel,
+  VanReclassifyCollectionModal,
+  type VanReclassifyTarget,
+} from "./VanReclassifyCollectionModal";
 
 const KIND_LABELS: Record<VanReversalItem["kind"], string> = {
   invoice_cancel: "فاتورة ملغية",
@@ -67,8 +71,8 @@ export function VanReversalsAdminTab() {
   const [reversing, setReversing] = useState<VanReversibleCollection | null>(
     null,
   );
-  const [reclassifying, setReclassifying] =
-    useState<VanReversibleCollection | null>(null);
+  const [reclassifyTarget, setReclassifyTarget] =
+    useState<VanReclassifyTarget | null>(null);
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [discounting, setDiscounting] = useState<VanDiscountableInvoice | null>(
@@ -606,13 +610,41 @@ export function VanReversalsAdminTab() {
                   <td style={td}>{invoice.repName || "—"}</td>
                   <td style={td}>{invoice.customerName || "—"}</td>
                   <td style={td}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setDiscounting(invoice)}
-                    >
-                      خصم لاحق
-                    </Button>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "nowrap" }}>
+                      {(() => {
+                        const eligibleCh = normalizeReclassifiableChannel(
+                          invoice.paymentType,
+                          invoice.paymentChannel,
+                        );
+                        if (!eligibleCh || invoice.granted > 0) return null;
+                        return (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() =>
+                              setReclassifyTarget({
+                                kind: "sale",
+                                id: invoice.id,
+                                docNo: invoice.docNo,
+                                amount: invoice.total,
+                                channel: eligibleCh,
+                                customerName: invoice.customerName,
+                                repName: invoice.repName,
+                              })
+                            }
+                          >
+                            تغيير القناة
+                          </Button>
+                        );
+                      })()}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setDiscounting(invoice)}
+                      >
+                        خصم لاحق
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -668,7 +700,17 @@ export function VanReversalsAdminTab() {
                       <Button
                         type="button"
                         variant="secondary"
-                        onClick={() => setReclassifying(collection)}
+                        onClick={() =>
+                          setReclassifyTarget({
+                            kind: "collection",
+                            id: collection.id,
+                            docNo: collection.receiptNo,
+                            amount: collection.amount,
+                            channel: collection.channel || "cash",
+                            customerName: collection.customerName,
+                            repName: collection.repName,
+                          })
+                        }
                       >
                         تغيير القناة
                       </Button>
@@ -690,8 +732,8 @@ export function VanReversalsAdminTab() {
         </div>
       </section>
       <VanReclassifyCollectionModal
-        collection={reclassifying}
-        onClose={() => setReclassifying(null)}
+        target={reclassifyTarget}
+        onClose={() => setReclassifyTarget(null)}
       />
       <StandardDialog
         open={Boolean(reversing)}

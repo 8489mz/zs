@@ -13,6 +13,7 @@ import {
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService, AccountingTenantFoundationService } from './van-common.util';
+import { reclassifyFieldSaleChannelImpl, type ReclassifyFieldSalePayload } from './van-sale-channel-reclassify.helper';
 
 /**
  * INV-VAN-PAYMENT-REVERSAL-AUDIT: a field collection is a posted
@@ -786,5 +787,22 @@ export class VanPaymentReversalService {
         journalEntryId,
       };
     });
+  }
+
+  async reclassifyFieldSaleChannel(
+    tenantId: string,
+    accountId: string,
+    saleId: number,
+    payload: ReclassifyFieldSalePayload,
+    auth: AuthContext,
+  ) {
+    return reclassifyFieldSaleChannelImpl(
+      { db: this.db, accountingPosting: this.accountingPosting, audit: this.audit },
+      tenantId,
+      accountId,
+      saleId,
+      payload,
+      auth,
+    );
   }
 }

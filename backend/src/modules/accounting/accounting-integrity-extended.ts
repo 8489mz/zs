@@ -342,7 +342,7 @@ function buildTreasuryGlReconciliationQuery(
        AND COALESCE(j.source_type, '') NOT LIKE 'fixed_asset_%'
        AND NOT (
           ra.role = 'bank'
-          AND COALESCE(j.source_type, '') IN ('sale', 'sale_cancel', 'sale_edit', 'sale_edit_reversal')
+          AND COALESCE(j.source_type, '') IN ('sale', 'sale_cancel', 'sale_edit', 'sale_edit_reversal', 'van_field_sale_reclassification')
        )
        AND NOT (
           ra.role = 'drawer'

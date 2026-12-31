@@ -962,6 +962,18 @@ export class VanSalesAdminController {
     );
   }
 
+  @Post('invoices/:id/reclassify-channel')
+  @RequirePermissions('deliveryRepsAdmin')
+  async reclassifyFieldSaleChannel(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReclassifyFieldCollectionDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    if (!this.vanPaymentReversalService) throw new Error('VanPaymentReversalService is not wired');
+    return this.vanPaymentReversalService.reclassifyFieldSaleChannel(tenantId, accountId, id, body, req.authContext!);
+  }
+
   // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed
   // discount on a posted open-trip invoice (password + mandatory
   // reason in the service); the invoice itself is never edited.

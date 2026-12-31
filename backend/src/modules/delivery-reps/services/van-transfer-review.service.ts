@@ -106,6 +106,22 @@ export function buildTransferReviewSettlementEcho(
   };
 }
 
+export async function updateVanSaleTransferRow(
+  queryable: any,
+  tenantId: string,
+  saleId: number,
+  patch: Record<string, unknown>,
+  opts?: { requirePendingReview?: boolean },
+) {
+  let qb = queryable.updateTable('sales').set(patch).where('id', '=', saleId).where('tenant_id', '=', tenantId);
+  if (opts?.requirePendingReview) {
+    qb = qb.where('transfer_review_status', '=', 'pending_review');
+  }
+  return qb
+    .returning(['id', 'total', 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+    .executeTakeFirst();
+}
+
 @Injectable()
 export class VanTransferReviewService {
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
@@ -221,14 +237,7 @@ export class VanTransferReviewService {
     };
     const updated =
       kind === 'sale'
-        ? await this.anyDb
-            .updateTable('sales')
-            .set(confirmSet)
-            .where('id', '=', id)
-            .where('tenant_id', '=', tenantId)
-            .where('transfer_review_status', '=', 'pending_review')
-            .returning(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
-            .executeTakeFirst()
+        ? await updateVanSaleTransferRow(this.anyDb, tenantId, id, confirmSet, { requirePendingReview: true })
         : await this.anyDb
             .updateTable('customer_payments')
             .set(confirmSet)

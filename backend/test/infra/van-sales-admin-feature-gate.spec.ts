@@ -125,6 +125,7 @@ const SUPERVISOR_METHODS = [
   'listReversals',
   'reverseFieldCollection',
   'reclassifyFieldCollectionChannel',
+  'reclassifyFieldSaleChannel',
   'grantLateDiscount',
   'listVehicleStock',
   'resolveVehicleStockCount',
@@ -191,8 +192,8 @@ async function run(): Promise<void> {
   {
     const handlerMethods = Object.getOwnPropertyNames(proto).filter((name) => name !== 'constructor');
     const tabled = [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS, 'pushRepShortagesToPayroll'];
-    assert.equal(handlerMethods.length, 85, `expected 85 admin routes, found ${handlerMethods.length}`);
-    assert.equal(tabled.length, 85, `expected 85 classified routes, found ${tabled.length}`);
+    assert.equal(handlerMethods.length, 86, `expected 86 admin routes, found ${handlerMethods.length}`);
+    assert.equal(tabled.length, 86, `expected 86 classified routes, found ${tabled.length}`);
     assert.deepEqual(
       [...handlerMethods].sort(),
       [...tabled].sort(),

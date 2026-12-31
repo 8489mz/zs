@@ -41,6 +41,7 @@ export interface TripAdminDetails {
   timezone?: string;
   trip: VanTripSummary & {
     repPhone?: string;
+    settlementStatus?: string;
     submittedPerDayCash?: Array<{ businessDay: string; countedCash: number }> | string | null;
   };
   totalExpenses?: number;
@@ -79,6 +80,7 @@ export interface TripAdminDetails {
     docNo: string;
     total: number;
     paymentMethod: string;
+    paymentChannel?: string;
     createdAt: string;
     // Offline invoice arrival instant on the server (null online).
     receivedAt?: string | null;
