@@ -141,9 +141,6 @@ export class ExecuteFieldSaleInternalSlice {
     let totalSale = 0;
     let subtotalSale = 0;
     let discountSale = 0;
-    // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the rep-granted discount accumulated over
-    let repLineDiscountTotal = 0;
-    let capBaseTotal = 0;
     // INV-VAN-PRICE-LIST-WIRING: the SYSTEM cash discount for this
     let systemCashDiscountAmount = 0;
     let createdSaleId = 0;
@@ -324,6 +321,7 @@ export class ExecuteFieldSaleInternalSlice {
         // discount is allocated.
         costLineTotal: number;
         repLineDiscount: number;
+        lineGrossAuthorized: number;
         soldAtEarlierPrice: boolean;
         currentMinLineTotal: number;
       }> = [];
@@ -743,6 +741,7 @@ export class ExecuteFieldSaleInternalSlice {
           lineDiscountPercent,
           discountCapPercent,
           discountAmount: priceCutDelta + lineDiscount,
+          maxAllowedAmount: toBookMoney((discountCapPercent / 100) * lineGrossAuthorized),
         });
         // Smart-discount cost floor (owner decision 2026-12-24): a
         // rep discount may not push the line's net below the item's
@@ -768,8 +767,6 @@ export class ExecuteFieldSaleInternalSlice {
             netLineTotal: netLineAfterRepDiscount,
           });
         }
-        repLineDiscountTotal = toBookMoney(repLineDiscountTotal + priceCutDelta + lineDiscount);
-        capBaseTotal = toBookMoney(capBaseTotal + lineGrossAuthorized);
 
         const originalPrice = (item).originalPrice
           ? toBookMoney((item).originalPrice)
@@ -800,6 +797,7 @@ export class ExecuteFieldSaleInternalSlice {
             : systemAuthorizedPrice,
           costLineTotal,
           repLineDiscount,
+          lineGrossAuthorized,
         });
         saleItemRecords.push({
           product_id: pid,
@@ -849,8 +847,9 @@ export class ExecuteFieldSaleInternalSlice {
 
       // Wave 2 #13: apply rep-entered invoice discount (cashDiscountAmount)
       // across ALL payment methods (cash, credit, split, card, instapay) under
-      // the exact same can_give_invoice_discount + combined cap gate so invoice
-      // discounts are never silently dropped on credit or split sales. The
+      // the exact same can_give_invoice_discount + per-line cap gate (below,
+      // on the allocated shares) so invoice discounts are never silently
+      // dropped on credit or split sales. The
       // tenant system cashDiscountPercent remains cash-only below.
       const invoiceCashDiscount = Math.max(0, toBookMoney(payload.cashDiscountAmount || 0));
       let appliedInvoiceDiscount = 0;
@@ -876,15 +875,6 @@ export class ExecuteFieldSaleInternalSlice {
             403,
           );
         }
-        const combinedDiscount = toBookMoney(repLineDiscountTotal + invoiceCashDiscount);
-        const combinedDiscountPercent = toBookMoney(capBaseTotal > 0 ? (combinedDiscount / capBaseTotal) * 100 : 0);
-        await discountGate.assertCombinedWithinCap(discountGateCtx(), {
-          combinedDiscount,
-          combinedDiscountPercent,
-          discountCapPercent,
-          repLineDiscountTotal,
-          invoiceCashDiscount,
-        });
         if (invoiceCashDiscount < totalSale) {
           appliedInvoiceDiscount = invoiceCashDiscount;
           totalSale = toBookMoney(totalSale - invoiceCashDiscount);
@@ -897,14 +887,20 @@ export class ExecuteFieldSaleInternalSlice {
       // below its frozen cost even when every line discount alone
       // stayed above it (sugar at 2% margin + 3% invoice discount,
       // inside the cap). Same two options, same cost-hiding message.
+      // INV-VAN-DISCOUNT-CAP-PER-LINE: invoice discount allocates by
+      // line net; each line's total rep discount is cap-judged on its
+      // own gross below. At/above-total invoice discount applies
+      // nothing but is still judged on a full allocation.
+      const allocationDiscount =
+        appliedInvoiceDiscount > 0 ? appliedInvoiceDiscount : invoiceCashDiscount > 0 ? totalSale : 0;
       const floorAllocations =
-        appliedInvoiceDiscount > 0
+        allocationDiscount > 0
           ? allocateVanSaleLinePricing({
               lines: saleItemRecords.map((it) => ({
                 lineTotal: Number(it.line_total || 0),
                 qty: Number(it.qty || 0),
               })),
-              invoiceDiscount: appliedInvoiceDiscount,
+              invoiceDiscount: allocationDiscount,
               invoiceTax: 0,
               pricesIncludeTax: false,
               digits: bookDigits,
@@ -916,6 +912,16 @@ export class ExecuteFieldSaleInternalSlice {
           const allocatedShare = toBookMoney(
             Number(saleItemRecords[index].line_total || 0) - floorAllocations[index].netLineTotal,
           );
+          if (line.lineGrossAuthorized > 0) {
+            const totalLineDiscount = toBookMoney(line.repLineDiscount + allocatedShare);
+            await discountGate.assertLineWithinCap(discountGateCtx(), {
+              productName: line.productName,
+              lineDiscountPercent: toBookMoney((totalLineDiscount / line.lineGrossAuthorized) * 100),
+              discountCapPercent,
+              discountAmount: totalLineDiscount,
+              maxAllowedAmount: toBookMoney((discountCapPercent / 100) * line.lineGrossAuthorized),
+            });
+          }
           if (line.soldAtEarlierPrice) continue;
           await discountGate.assertInvoiceAllocationAboveCost(discountGateCtx(), {
             productName: line.productName,

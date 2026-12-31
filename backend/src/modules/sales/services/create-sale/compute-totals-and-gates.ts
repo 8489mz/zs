@@ -140,7 +140,8 @@ export class ComputeTotalsAndGatesService {
       ),
     );
     // F1a (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING): the tenant rep
-    // cap binds the COMBINED discount in POS too. The portal path
+    // cap binds EACH LINE's discount in POS too (per-line since
+    // INV-VAN-DISCOUNT-CAP-PER-LINE, Mahmoud 2026-12-31). The portal path
     // enforces it; POS never did, so a rep posted 8% (4% line + 4%
     // invoice, Z-261121-16629) and 50% (25% + 25%, Z-261121-16630)
     // with no supervisor PIN. The cap applies ONLY when the seller
@@ -287,17 +288,48 @@ export class ComputeTotalsAndGatesService {
           }
         }
 
-        const grossSubtotal = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
-        const combinedDiscountPercent = roundSaleResidual(
-          grossSubtotal > 0 ? (unapprovedDiscount / grossSubtotal) * 100 : 0,
-          moneyDigits,
+        // INV-VAN-DISCOUNT-CAP-PER-LINE (Mahmoud 2026-12-31): no
+        // invoice-total gate. The unapproved invoice discount
+        // allocates by line net and each line's TOTAL discount
+        // (line + share) is judged against that line's gross, so
+        // a deep discount on one item cannot hide inside a large
+        // invoice average.
+        const unapprovedInvoiceDiscount = Math.max(
+          0,
+          roundSaleResidual(normalized.discount - Number(effectiveTerms?.approvedDiscount || 0), moneyDigits),
         );
-        if (combinedDiscountPercent > repCapPercent && !supervisorOverrideApproved) {
-          throw new AppError(
-            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) يتجاوز سقف خصم المناديب (${repCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
-            'COMBINED_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
-            403,
+        if (unapprovedInvoiceDiscount > 0.0001 && !supervisorOverrideApproved) {
+          const lineNets = normalized.items.map((item) =>
+            Math.max(
+              0,
+              roundSaleResidual(
+                Number(item.qty || 0) * Number(item.price || 0) -
+                  Number((item as { lineDiscount?: number }).lineDiscount || 0),
+                moneyDigits,
+              ),
+            ),
           );
+          const cartNet = lineNets.reduce((sum, net) => sum + net, 0);
+          for (let index = 0; index < normalized.items.length; index++) {
+            const item = normalized.items[index];
+            const itemGross = roundSaleResidual(
+              Math.max(0, Number(item.qty || 0) * Number(item.price || 0)),
+              moneyDigits,
+            );
+            if (!(itemGross > 0)) continue;
+            const share = cartNet > 0 ? (unapprovedInvoiceDiscount * lineNets[index]) / cartNet : 0;
+            const totalLineDiscount =
+              Math.max(0, Number((item as { lineDiscount?: number }).lineDiscount || 0)) + share;
+            const totalLineDiscountPct = roundSaleResidual((totalLineDiscount / itemGross) * 100, moneyDigits);
+            if (totalLineDiscountPct > repCapPercent) {
+              const maxAllowed = roundSaleResidual((repCapPercent / 100) * itemGross, moneyDigits);
+              throw new AppError(
+                `الخصم على أحد بنود الفاتورة (${totalLineDiscountPct}%) يتجاوز سقف خصم المناديب (${repCapPercent}%) — الحد الأقصى للصنف ${maxAllowed} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`,
+                'COMBINED_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+                403,
+              );
+            }
+          }
         }
       }
     }

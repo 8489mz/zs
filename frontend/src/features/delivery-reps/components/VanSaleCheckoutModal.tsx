@@ -407,41 +407,33 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const isCardPayment = paymentMethod === 'card';
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
 
-  const combinedDiscountPercent = useMemo(() => {
-    const lines = saleCart || [];
-    const gross = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
-    const lineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
-    return gross > 0 ? ((lineDiscounts + cashDiscountAmount) / gross) * 100 : 0;
-  }, [saleCart, cashDiscountAmount]);
-
-  // The cap binds per line AND combined (server gate mirrors this:
-  // assertLineWithinCap + assertCombinedWithinCap). The breach
-  // carries WHICH one fired so the message never claims a combined
-  // 4.57% exceeded a 5% cap when one line at 10% was the trigger
-  // (Emad live 2026-12-26, INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE).
+  // INV-VAN-DISCOUNT-CAP-PER-LINE (Mahmoud 2026-12-31): the cap
+  // binds EACH item line alone — line discount plus its allocated
+  // share of any invoice discount, over that line's gross — never
+  // the invoice total. A 50% discount on one item inside a large
+  // invoice must read 50% on that item, not ~13% of the invoice.
+  // Invoice discount allocates by line net (the server allocator's
+  // base), so no line can exceed the cap through allocation; every
+  // line inside the cap also keeps the invoice average inside it.
   const discountCapBreach = useMemo(() => {
     const effectiveCap = discountCapPercent ?? 5;
-    const lines = saleCart || [];
-    const grossBeforeLineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
-    const lineDiscountsSum = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
-    const combinedPct =
-      grossBeforeLineDiscounts > 0 ? ((lineDiscountsSum + cashDiscountAmount) / grossBeforeLineDiscounts) * 100 : 0;
-    if (combinedPct > effectiveCap + 0.001) {
-      return {
-        kind: 'combined' as const,
-        percent: combinedPct,
-        maxAllowedAmount: (effectiveCap / 100) * grossBeforeLineDiscounts,
-      };
-    }
-    let worst: { kind: 'line'; name: string; percent: number; maxAllowedAmount: number } | null = null;
+    const lines = (saleCart || []).filter((c) => !c.isBonus);
+    const cartNet = lines.reduce(
+      (sum, c) => sum + Math.max(0, c.qty * c.unitPrice - Number(c.lineDiscount || 0)),
+      0,
+    );
+    let worst: { name: string; percent: number; maxAllowedAmount: number } | null = null;
     for (const c of lines) {
-      if (c.isBonus) continue;
       const lineGross = c.qty * c.unitPrice;
-      const ld = Number(c.lineDiscount || 0);
-      if (lineGross <= 0 || ld <= 0) continue;
-      const pct = (ld / lineGross) * 100;
+      if (lineGross <= 0) continue;
+      const lineNet = Math.max(0, lineGross - Number(c.lineDiscount || 0));
+      const invoiceShare =
+        cashDiscountAmount > 0 && cartNet > 0 ? (cashDiscountAmount * lineNet) / cartNet : 0;
+      const totalLineDiscount = Number(c.lineDiscount || 0) + invoiceShare;
+      if (totalLineDiscount <= 0) continue;
+      const pct = (totalLineDiscount / lineGross) * 100;
       if (pct > effectiveCap + 0.001 && (!worst || pct > worst.percent)) {
-        worst = { kind: 'line', name: c.name, percent: pct, maxAllowedAmount: (effectiveCap / 100) * lineGross };
+        worst = { name: c.name, percent: pct, maxAllowedAmount: (effectiveCap / 100) * lineGross };
       }
     }
     return worst;
@@ -450,9 +442,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const isDiscountAboveCap = discountCapBreach !== null;
 
   const discountCapMessage = discountCapBreach
-    ? discountCapBreach.kind === 'line'
-      ? `تجاوز الخصم على الصنف «${discountCapBreach.name}» (${discountCapBreach.percent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — الحد الأقصى للصنف ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف (PIN).`
-      : `تجاوز الخصم (${combinedDiscountPercent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — الحد الأقصى للفاتورة ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف (PIN).`
+    ? `تجاوز الخصم على الصنف «${discountCapBreach.name}» (${discountCapBreach.percent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — الحد الأقصى للصنف ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف (PIN) أو رفع سقف الخصم من الإعدادات.`
     : '';
 
   // Smart-discount cost floor preview: a rep discount (line +
@@ -767,19 +757,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           isDiscountAboveCap={isDiscountAboveCap}
           isDiscountBelowItemLimit={isDiscountBelowItemLimit}
           discountCapPercent={discountCapPercent}
-          combinedDiscountPercent={combinedDiscountPercent}
-          aboveCapLine={
-            discountCapBreach?.kind === 'line'
-              ? {
-                  name: discountCapBreach.name,
-                  percent: discountCapBreach.percent,
-                  maxAllowedAmount: discountCapBreach.maxAllowedAmount,
-                }
-              : null
-          }
-          combinedMaxAllowedAmount={
-            discountCapBreach?.kind === 'combined' ? discountCapBreach.maxAllowedAmount : undefined
-          }
+          aboveCapLine={discountCapBreach}
           hasBonusItems={hasBonusItems}
           hasActiveBogoPromotion={hasActiveBogoPromotion}
           isGeofenceWarning={isGeofenceWarning}
