@@ -47,16 +47,18 @@ export class VanOfflineQuarantineAlertService {
     driver: QuarantineDriverIdentity,
     dto: ReportOfflineQuarantineDto,
     rawReason: string,
-  ): Promise<void> {
-    if (!this.db) return;
+    now: number,
+    dedupTtlMs: number,
+  ): Promise<{ recentlyAlertedInDb: boolean; dbAlertedAtMs: number | null }> {
+    if (!this.db) return { recentlyAlertedInDb: false, dbAlertedAtMs: null };
     const anyDb = this.db as any;
     const tenantId = String(driver.tenantId || '').trim();
     const clientTxId = String(dto.clientTxId || '').trim();
-    if (!tenantId || !clientTxId) return;
+    if (!tenantId || !clientTxId) return { recentlyAlertedInDb: false, dbAlertedAtMs: null };
     try {
       const existing = await anyDb
         .selectFrom('van_quarantine_resolutions')
-        .select(['id', 'status'])
+        .select(['id', 'status', 'created_at'])
         .where('tenant_id', '=', tenantId)
         .where('client_tx_id', '=', clientTxId)
         .executeTakeFirst();
@@ -64,21 +66,24 @@ export class VanOfflineQuarantineAlertService {
       const safeAmount = Number.isFinite(amountNum) && amountNum >= 0 ? amountNum : 0;
       const customerId = dto.customerId && Number(dto.customerId) > 0 ? Number(dto.customerId) : null;
       if (existing) {
-        if (existing.status === 'quarantined_open') {
-          await anyDb
-            .updateTable('van_quarantine_resolutions')
-            .set({
-              reason: rawReason,
-              offline_doc_no: dto.docNo ? String(dto.docNo).trim().slice(0, 128) : null,
-              amount: safeAmount,
-              customer_id: customerId,
-              created_at: new Date(),
-            })
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', existing.id)
-            .execute();
+        if (existing.status !== 'quarantined_open') {
+          return { recentlyAlertedInDb: true, dbAlertedAtMs: null };
         }
-        return;
+        const prevTs = existing.created_at ? new Date(existing.created_at).getTime() : NaN;
+        const recentlyAlertedInDb = Number.isFinite(prevTs) && now - prevTs < dedupTtlMs;
+        await anyDb
+          .updateTable('van_quarantine_resolutions')
+          .set({
+            reason: rawReason,
+            offline_doc_no: dto.docNo ? String(dto.docNo).trim().slice(0, 128) : null,
+            amount: safeAmount,
+            customer_id: customerId,
+            ...(recentlyAlertedInDb ? {} : { created_at: new Date(now) }),
+          })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', existing.id)
+          .execute();
+        return { recentlyAlertedInDb, dbAlertedAtMs: Number.isFinite(prevTs) ? prevTs : null };
       }
       await anyDb
         .insertInto('van_quarantine_resolutions')
@@ -98,11 +103,14 @@ export class VanOfflineQuarantineAlertService {
           authorized_by_id: null,
           authorized_by_name: driver.name ? String(driver.name).trim().slice(0, 120) : null,
           status: 'quarantined_open',
+          created_at: new Date(now),
         })
         .onConflict((oc: any) => oc.columns(['tenant_id', 'client_tx_id']).doNothing())
         .execute();
+      return { recentlyAlertedInDb: false, dbAlertedAtMs: null };
     } catch {
       // Non-blocking: admin visibility persistence must never fail the alert path.
+      return { recentlyAlertedInDb: false, dbAlertedAtMs: null };
     }
   }
 
@@ -133,10 +141,19 @@ export class VanOfflineQuarantineAlertService {
     const rawReason = String(dto.errorMessage || 'تعذر ترحيل العملية الأوفلاين')
       .trim()
       .slice(0, 240);
-    await this.persistOpenQuarantineRow(driver, dto, rawReason);
+    const { recentlyAlertedInDb, dbAlertedAtMs } = await this.persistOpenQuarantineRow(
+      driver,
+      dto,
+      rawReason,
+      now,
+      dedupTtlMs,
+    );
 
     const lastSentAt = this.sentAtByKey.get(dedupKey);
-    if (lastSentAt !== undefined && now - lastSentAt < dedupTtlMs) {
+    if (recentlyAlertedInDb || (lastSentAt !== undefined && now - lastSentAt < dedupTtlMs)) {
+      if (recentlyAlertedInDb && lastSentAt === undefined && dbAlertedAtMs !== null) {
+        this.sentAtByKey.set(dedupKey, dbAlertedAtMs);
+      }
       return { ok: true, notified: false, deduplicated: true };
     }
 
