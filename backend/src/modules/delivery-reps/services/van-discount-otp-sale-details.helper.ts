@@ -1,5 +1,6 @@
 import type { Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
+import { roundMoney, type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 export interface DiscountOtpSaleItemDetail {
   productName: string;
@@ -66,9 +67,9 @@ export interface RawOtpSaleItemRow {
   is_bonus: boolean | null;
 }
 
-function round2(value: number): number {
+function toBookMoney(value: number, digits: MoneyDigits = 2): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.round(value * 100) / 100;
+  return roundMoney(value, digits);
 }
 
 /**
@@ -79,14 +80,16 @@ function round2(value: number): number {
 export function buildDiscountOtpSaleDetails(
   sale: RawOtpSaleRow,
   rawItems: RawOtpSaleItemRow[],
+  digits: MoneyDigits = 2,
 ): DiscountOtpSaleDetails {
-  const subtotal = round2(Math.max(0, Number(sale.subtotal || 0)));
-  const totalDiscount = round2(Math.max(0, Number(sale.discount || 0)));
-  const systemCashDiscount = round2(Math.max(0, Number(sale.system_cash_discount_amount || 0)));
-  const repDiscount = round2(Math.max(0, totalDiscount - systemCashDiscount));
-  const total = round2(Math.max(0, Number(sale.total || 0)));
-  const discountPercent = subtotal > 0 ? round2((totalDiscount / subtotal) * 100) : 0;
-  const repDiscountPercent = subtotal > 0 ? round2((repDiscount / subtotal) * 100) : 0;
+  const r = (value: number) => toBookMoney(value, digits);
+  const subtotal = r(Math.max(0, Number(sale.subtotal || 0)));
+  const totalDiscount = r(Math.max(0, Number(sale.discount || 0)));
+  const systemCashDiscount = r(Math.max(0, Number(sale.system_cash_discount_amount || 0)));
+  const repDiscount = r(Math.max(0, totalDiscount - systemCashDiscount));
+  const total = r(Math.max(0, Number(sale.total || 0)));
+  const discountPercent = subtotal > 0 ? r((totalDiscount / subtotal) * 100) : 0;
+  const repDiscountPercent = subtotal > 0 ? r((repDiscount / subtotal) * 100) : 0;
 
   let sumLineDiscounts = 0;
   let sumAllocatedDiscounts = 0;
@@ -95,22 +98,21 @@ export function buildDiscountOtpSaleDetails(
   let hasBelowCostItem = false;
 
   const items: DiscountOtpSaleItemDetail[] = rawItems.map((row) => {
-    const qty = round2(Math.max(0, Number(row.qty || 0)));
-    const unitPrice = round2(Math.max(0, Number(row.unit_price || 0)));
-    const lineGross = round2(unitPrice * qty);
-    const lineDiscount = round2(Math.max(0, Number(row.line_discount || 0)));
-    const allocatedDiscount = round2(Math.max(0, Number(row.allocated_discount || 0)));
-    const totalLineDiscount = round2(lineDiscount + allocatedDiscount);
+    const qty = r(Math.max(0, Number(row.qty || 0)));
+    const unitPrice = r(Math.max(0, Number(row.unit_price || 0)));
+    const lineGross = r(unitPrice * qty);
+    const lineDiscount = r(Math.max(0, Number(row.line_discount || 0)));
+    const allocatedDiscount = r(Math.max(0, Number(row.allocated_discount || 0)));
+    const totalLineDiscount = r(lineDiscount + allocatedDiscount);
     const fallbackNet = Math.max(0, Number(row.line_total || 0) - allocatedDiscount);
-    const netLineTotal =
-      row.net_line_total != null ? round2(Math.max(0, Number(row.net_line_total))) : round2(fallbackNet);
-    const discountPct = lineGross > 0 ? round2((totalLineDiscount / lineGross) * 100) : 0;
-    const costLineTotal = round2(Math.max(0, Number(row.cost_price || 0)) * qty);
+    const netLineTotal = row.net_line_total != null ? r(Math.max(0, Number(row.net_line_total))) : r(fallbackNet);
+    const discountPct = lineGross > 0 ? r((totalLineDiscount / lineGross) * 100) : 0;
+    const costLineTotal = r(Math.max(0, Number(row.cost_price || 0)) * qty);
     const isBonus = Boolean(row.is_bonus);
     const belowCost = !isBonus && costLineTotal > 0 && netLineTotal + 0.005 < costLineTotal;
 
-    sumLineDiscounts = round2(sumLineDiscounts + lineDiscount);
-    sumAllocatedDiscounts = round2(sumAllocatedDiscounts + allocatedDiscount);
+    sumLineDiscounts = r(sumLineDiscounts + lineDiscount);
+    sumAllocatedDiscounts = r(sumAllocatedDiscounts + allocatedDiscount);
     if (lineDiscount > 0.005) hasLineDiscount = true;
     if (allocatedDiscount > 0.005) hasAllocatedDiscount = true;
     if (belowCost) hasBelowCostItem = true;
@@ -132,8 +134,8 @@ export function buildDiscountOtpSaleDetails(
     };
   });
 
-  const priceCutAmount = round2(Math.max(0, totalDiscount - sumLineDiscounts - sumAllocatedDiscounts));
-  const repAllocatedEstimate = round2(Math.max(0, sumAllocatedDiscounts - systemCashDiscount));
+  const priceCutAmount = r(Math.max(0, totalDiscount - sumLineDiscounts - sumAllocatedDiscounts));
+  const repAllocatedEstimate = r(Math.max(0, sumAllocatedDiscounts - systemCashDiscount));
 
   let discountScope: DiscountOtpSaleDetails['discountScope'] = 'none';
   if (hasLineDiscount && (repAllocatedEstimate > 0.005 || priceCutAmount > 0.005)) {
