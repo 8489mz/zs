@@ -344,7 +344,7 @@ async function testQuarantineAlertDedupAndFailSoft(): Promise<void> {
   assert.equal(firstStored.amount, 650);
 
   // Repeat report even within Telegram dedup window refreshes open row metadata
-  await persistedService.reportQuarantine(
+  const secondPersisted = await persistedService.reportQuarantine(
     { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
     {
       clientTxId: 'van_col_stuck_1',
@@ -356,15 +356,48 @@ async function testQuarantineAlertDedupAndFailSoft(): Promise<void> {
     },
     { now: t0 + 1000 },
   );
+  assert.deepEqual(secondPersisted, { ok: true, notified: false, deduplicated: true });
   assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.reason, 'سبب محدث');
 
-  // Once resolved (pending_admin_review), a stale retry report must NOT downgrade it
+  // Fresh service instance (simulates PM2 / deploy restart with empty RAM cache)
+  // still deduplicates via persisted van_quarantine_resolutions within 24h,
+  // and alerts again only after the 24h TTL expires.
+  const restartedService = new VanOfflineQuarantineAlertService(fakeTelegram, fakeDb as never);
+  const afterRestartWithin24h = await restartedService.reportQuarantine(
+    { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
+    {
+      clientTxId: 'van_col_stuck_1',
+      operationType: 'collection',
+      docNo: 'COL-261229-OFF-0021',
+      errorMessage: 'سبب محدث بعد الريستارت',
+      customerId: 2925,
+      amount: 650,
+    },
+    { now: t0 + 60 * 60 * 1000 },
+  );
+  assert.deepEqual(afterRestartWithin24h, { ok: true, notified: false, deduplicated: true });
+
+  const afterRestartPast24h = await restartedService.reportQuarantine(
+    { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
+    {
+      clientTxId: 'van_col_stuck_1',
+      operationType: 'collection',
+      docNo: 'COL-261229-OFF-0021',
+      errorMessage: 'تذكير يومي بعد 24 ساعة',
+      customerId: 2925,
+      amount: 650,
+    },
+    { now: t0 + VanOfflineQuarantineAlertService.DEDUP_TTL_MS + 1000 },
+  );
+  assert.deepEqual(afterRestartPast24h, { ok: true, notified: true, deduplicated: false });
+
+  // Once resolved (pending_admin_review), a stale retry report must NOT downgrade it or alert
   storedRows.set('tenant-vis::van_col_stuck_1', {
     ...storedRows.get('tenant-vis::van_col_stuck_1')!,
     status: 'pending_admin_review',
     reason: 'قرار المندوب',
   });
-  await persistedService.reportQuarantine(
+  const staleAfterResolve = await restartedService.reportQuarantine(
     { tenantId: 'tenant-vis', accountId: 'acc-vis', repId: 47, name: 'محمود' },
     {
       clientTxId: 'van_col_stuck_1',
@@ -372,8 +405,9 @@ async function testQuarantineAlertDedupAndFailSoft(): Promise<void> {
       docNo: 'COL-261229-OFF-0021',
       errorMessage: 'محاولة قديمة',
     },
-    { now: t0 + 2000 },
+    { now: t0 + 2 * VanOfflineQuarantineAlertService.DEDUP_TTL_MS },
   );
+  assert.deepEqual(staleAfterResolve, { ok: true, notified: false, deduplicated: true });
   assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.status, 'pending_admin_review');
   assert.equal(storedRows.get('tenant-vis::van_col_stuck_1')?.reason, 'قرار المندوب');
 
