@@ -9,6 +9,7 @@ import {
   vanReportsApi,
   type VanReportCollectionRow,
   type VanReportFiltersMeta,
+  type VanReportItemRow,
   type VanReportQuery,
   type VanReportReturnRow,
   type VanReportSaleRow,
@@ -18,7 +19,7 @@ import {
 } from '../../api/van-reports.api';
 import { TAB_OPTIONS } from './reports-format';
 import { CollectionsTable, ReturnsTable, SalesTable } from './tab-tables';
-import { CustodyTable, TripsTable, VisitsTable } from './trips-tables';
+import { CustodyTable, ItemsTable, TripsTable, VisitsTable } from './trips-tables';
 import { TabInnerFilters, type InnerFilters } from './reports-tab-filters';
 
 export interface ReportsTabsProps {
@@ -218,6 +219,7 @@ export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange, onF
       ) : (
         <>
           {activeTab === 'sales' && <SalesTable rows={rows as VanReportSaleRow[]} timezone={timezone} />}
+          {activeTab === 'items' && <ItemsTable rows={rows as VanReportItemRow[]} />}
           {activeTab === 'collections' && <CollectionsTable rows={rows as VanReportCollectionRow[]} timezone={timezone} />}
           {activeTab === 'returns' && (
             <ReturnsTable

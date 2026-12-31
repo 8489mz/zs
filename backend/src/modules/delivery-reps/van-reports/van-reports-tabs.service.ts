@@ -17,6 +17,7 @@ import { fetchCollections, fetchVanSales } from './van-reports-query.helper';
 import { fetchPeriodTrips, fetchReturnsTabRows, fetchSettledShortageOverage } from './van-reports-query2.helper';
 import { fetchClassifiedVisits } from './van-reports-visits.helper';
 import { fetchCustody, type CustodyRow } from './van-reports-custody.helper';
+import { fetchSoldByItem } from './van-reports-items.helper';
 import { VanReportsOverviewService } from './van-reports-overview.service';
 
 /**
@@ -26,11 +27,12 @@ import { VanReportsOverviewService } from './van-reports-overview.service';
  * export rows are the full filtered tab, unpaginated.
  */
 
-export const VAN_REPORT_TABS = ['sales', 'collections', 'returns', 'visits', 'trips'] as const;
+export const VAN_REPORT_TABS = ['sales', 'items', 'collections', 'returns', 'visits', 'trips'] as const;
 export type VanReportTab = (typeof VAN_REPORT_TABS)[number];
 
 export const VAN_REPORT_TAB_NAMES: Record<VanReportTab, string> = {
   sales: 'المبيعات',
+  items: 'المبيع بالصنف',
   collections: 'تحصيل الآجل',
   returns: 'المرتجعات',
   visits: 'الزيارات',
@@ -235,6 +237,15 @@ export class VanReportsTabsService {
           saleId: row.saleId,
           paymentId: row.paymentId,
         }));
+      return { rows, custody: [], unlinkedCount: 0 };
+    }
+
+    if (tab === 'items') {
+      const trips = await fetchPeriodTrips(this.db, ctx);
+      const items = await fetchSoldByItem(this.db, ctx, trips);
+      const rows = items
+        .filter((row) => matchesSearch(query.search, [row.productName, row.repName, row.vehicleName]))
+        .map((row) => ({ ...row }));
       return { rows, custody: [], unlinkedCount: 0 };
     }
 
