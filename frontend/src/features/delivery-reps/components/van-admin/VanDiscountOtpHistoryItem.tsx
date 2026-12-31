@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { AlertTriangleIcon, ChevronDownIcon, ChevronUpIcon, FileTextIcon } from '@/shared/components/icons/AppIcons';
 import type { VanDiscountOtpListItem, VanDiscountOtpSaleDetails } from '../../api/van-sales.api';
 
@@ -64,18 +65,27 @@ export function VanDiscountOtpHistoryItem({
   onToggleExpand,
   onRevoke,
 }: VanDiscountOtpHistoryItemProps) {
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const badge = STATUS_BADGE[item.status] || STATUS_BADGE.expired;
   const sale = item.saleDetails || null;
   const hasDetails = item.status === 'consumed' || Boolean(sale) || Boolean(item.consumedDocNo);
   const displayRep = item.consumedRepName || item.repName;
+
+  useEffect(() => {
+    if (expanded) {
+      rowRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [expanded]);
 
   const summaryDiscountPct = sale ? (sale.repDiscount > 0 ? sale.repDiscountPercent : sale.discountPercent) : 0;
   const summaryDiscountAmt = sale ? (sale.repDiscount > 0 ? sale.repDiscount : sale.totalDiscount) : 0;
 
   return (
     <div
+      ref={rowRef}
       data-testid={`otp-history-row-${item.id}`}
       style={{
+        flexShrink: 0,
         borderRadius: '8px',
         border: item.status === 'active' ? '1px solid #bbf7d0' : expanded ? '1px solid #c7d2fe' : '1px solid #e2e8f0',
         backgroundColor: item.status === 'active' ? '#f0fdf4' : '#ffffff',
@@ -217,19 +227,18 @@ export function VanDiscountOtpHistoryItem({
           style={{
             borderTop: '1px solid #e2e8f0',
             backgroundColor: '#f8fafc',
-            padding: '10px 12px',
+            padding: '8px 10px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '8px',
+            gap: '6px',
           }}
         >
           {sale ? (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11.5px', color: '#334155' }}>
-                  <span style={{ fontWeight: 800, color: '#0f172a' }}>العميل: {sale.customerName}</span>
-                  <span>• الدفع: {PAYMENT_LABELS[sale.paymentType] || sale.paymentType}</span>
-                  <span>• النطاق: {SCOPE_LABELS[sale.discountScope]}</span>
+                  <span>الدفع: <strong>{PAYMENT_LABELS[sale.paymentType] || sale.paymentType}</strong></span>
+                  <span>• النطاق: <strong>{SCOPE_LABELS[sale.discountScope]}</strong></span>
                 </div>
                 {sale.docNo && (
                   <a
@@ -237,17 +246,9 @@ export function VanDiscountOtpHistoryItem({
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11.5px',
-                      fontWeight: 700,
-                      color: '#170e5e',
-                      textDecoration: 'none',
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      backgroundColor: '#ffffff',
+                      display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: 700,
+                      color: '#170e5e', textDecoration: 'none', padding: '2px 8px', borderRadius: '6px',
+                      border: '1px solid #cbd5e1', backgroundColor: '#ffffff',
                     }}
                   >
                     <FileTextIcon size={12} color="#170e5e" />
@@ -257,31 +258,31 @@ export function VanDiscountOtpHistoryItem({
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px' }}>
-                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '6px 8px' }}>
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '5px 8px' }}>
                   <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 600 }}>قبل الخصم</div>
-                  <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{formatMoney(sale.subtotal)} ج.م</div>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', marginTop: '1px' }}>{formatMoney(sale.subtotal)} ج.م</div>
                 </div>
-                <div style={{ backgroundColor: '#ffffff', border: '1px solid #fde68a', borderRadius: '7px', padding: '6px 8px' }}>
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #fde68a', borderRadius: '7px', padding: '5px 8px' }}>
                   <div style={{ fontSize: '10.5px', color: '#92400e', fontWeight: 600 }}>خصم المندوب</div>
-                  <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#92400e', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#92400e', marginTop: '1px' }}>
                     {formatPct(sale.repDiscountPercent)} ({formatMoney(sale.repDiscount)} ج.م)
                   </div>
                 </div>
-                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '6px 8px' }}>
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '7px', padding: '5px 8px' }}>
                   <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 600 }}>إجمالي الخصم</div>
-                  <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#1e293b', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#1e293b', marginTop: '1px' }}>
                     {formatPct(sale.discountPercent)} ({formatMoney(sale.totalDiscount)} ج.م)
                   </div>
                 </div>
-                <div style={{ backgroundColor: '#ffffff', border: '1px solid #bbf7d0', borderRadius: '7px', padding: '6px 8px' }}>
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #bbf7d0', borderRadius: '7px', padding: '5px 8px' }}>
                   <div style={{ fontSize: '10.5px', color: '#166534', fontWeight: 600 }}>صافي الفاتورة</div>
-                  <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#166534', marginTop: '2px' }}>{formatMoney(sale.total)} ج.م</div>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#166534', marginTop: '1px' }}>{formatMoney(sale.total)} ج.م</div>
                 </div>
               </div>
 
               {sale.systemCashDiscount > 0.005 && (
-                <div style={{ fontSize: '11px', color: '#475569', backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '5px 8px' }}>
-                  ملاحظة: إجمالي الخصم يشمل خصم الكاش الآلي للنظام بقيمة {formatMoney(sale.systemCashDiscount)} ج.م بالإضافة إلى خصم المندوب ({formatMoney(sale.repDiscount)} ج.م).
+                <div style={{ fontSize: '11px', color: '#475569', backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '4px 8px' }}>
+                  ملاحظة: إجمالي الخصم يشمل خصم الكاش الآلي للنظام ({formatMoney(sale.systemCashDiscount)} ج.م) بالإضافة إلى خصم المندوب ({formatMoney(sale.repDiscount)} ج.م).
                 </div>
               )}
 
@@ -290,17 +291,17 @@ export function VanDiscountOtpHistoryItem({
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
                     <thead>
                       <tr style={{ backgroundColor: '#f1f5f9', color: '#475569', textAlign: 'right' }}>
-                        <th style={{ padding: '6px 8px', fontWeight: 700 }}>الصنف</th>
-                        <th style={{ padding: '6px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الكمية</th>
-                        <th style={{ padding: '6px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>السعر</th>
-                        <th style={{ padding: '6px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الخصم الممنوح</th>
-                        <th style={{ padding: '6px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الصافي</th>
+                        <th style={{ padding: '5px 8px', fontWeight: 700 }}>الصنف</th>
+                        <th style={{ padding: '5px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الكمية</th>
+                        <th style={{ padding: '5px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>السعر</th>
+                        <th style={{ padding: '5px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الخصم الممنوح</th>
+                        <th style={{ padding: '5px 8px', fontWeight: 700, whiteSpace: 'nowrap' }}>الصافي</th>
                       </tr>
                     </thead>
                     <tbody>
                       {sale.items.map((line, idx) => (
                         <tr key={`${item.id}-${idx}`} style={{ borderTop: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '6px 8px', color: '#0f172a', fontWeight: 600 }}>
+                          <td style={{ padding: '5px 8px', color: '#0f172a', fontWeight: 600 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                               <span>{line.productName}</span>
                               {line.isBonus && (
@@ -315,13 +316,13 @@ export function VanDiscountOtpHistoryItem({
                               )}
                             </div>
                           </td>
-                          <td style={{ padding: '6px 8px', color: '#334155', whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '5px 8px', color: '#334155', whiteSpace: 'nowrap' }}>
                             {line.qty} {line.unitName}
                           </td>
-                          <td style={{ padding: '6px 8px', color: '#334155', whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '5px 8px', color: '#334155', whiteSpace: 'nowrap' }}>
                             {formatMoney(line.unitPrice)}
                           </td>
-                          <td style={{ padding: '6px 8px', whiteSpace: 'nowrap', color: line.totalDiscount > 0 ? '#92400e' : '#94a3b8', fontWeight: line.totalDiscount > 0 ? 700 : 500 }}>
+                          <td style={{ padding: '5px 8px', whiteSpace: 'nowrap', color: line.totalDiscount > 0 ? '#92400e' : '#94a3b8', fontWeight: line.totalDiscount > 0 ? 700 : 500 }}>
                             {line.totalDiscount > 0 ? (
                               <>
                                 {formatPct(line.discountPercent)} ({formatMoney(line.totalDiscount)} ج.م)
@@ -335,7 +336,7 @@ export function VanDiscountOtpHistoryItem({
                               '—'
                             )}
                           </td>
-                          <td style={{ padding: '6px 8px', color: '#0f172a', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '5px 8px', color: '#0f172a', fontWeight: 700, whiteSpace: 'nowrap' }}>
                             {formatMoney(line.netLineTotal)} ج.م
                           </td>
                         </tr>

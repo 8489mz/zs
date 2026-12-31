@@ -48,7 +48,7 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_STEP);
   const [pageOffset, setPageOffset] = useState<number>(0);
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [generatedOtp, setGeneratedOtp] = useState<GeneratedOtpState | null>(null);
 
   useEffect(() => {
@@ -146,12 +146,7 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
   };
 
   const toggleExpand = (id: number) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setExpandedId((prev) => (prev === id ? null : id));
   };
 
   return (
@@ -161,7 +156,7 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
       title="توليد وسجل أكواد موافقة الخصم (OTP)"
       subtitle="كود من 6 أرقام يعمل على فاتورة واحدة فقط ثم يُلغى تلقائياً — مع سجل دائم لتفاصيل كل خصم وأصنافه"
       width="min(1140px, 95vw)"
-      minHeight="min(510px, 84vh)"
+      minHeight="min(560px, 86vh)"
       compact
     >
       <div dir="rtl" style={{ display: 'grid', gridTemplateColumns: '330px minmax(0, 1fr)', gap: '14px', alignItems: 'start' }}>
@@ -206,7 +201,7 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
               liveItem={liveGeneratedItem}
               copiedCode={copiedCode}
               onCopyCode={() => void handleCopyCode()}
-              onInspectDetails={(id) => setExpandedIds((prev) => new Set(prev).add(id))}
+              onInspectDetails={(id) => setExpandedId(id)}
             />
           )}
         </div>
@@ -262,21 +257,21 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
                 );
               })}
             </div>
-            <div style={{ position: 'relative', flex: '1 1 210px', maxWidth: '280px' }}>
-              <span style={{ position: 'absolute', right: '9px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: '300px' }}>
+              <span style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
                 <SearchIcon size={13} color="#94a3b8" />
               </span>
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="بحث بالعميل، الفاتورة، أو المندوب..."
-                style={{ width: '100%', height: '30px', padding: '4px 28px 4px 8px', fontSize: '12px', border: '1px solid #cbd5e1', borderRadius: '7px', backgroundColor: '#ffffff', boxSizing: 'border-box' }}
+                placeholder="بحث بالعميل، الفاتورة، المندوب..."
+                style={{ width: '100%', height: '30px', padding: '4px 30px 4px 10px', fontSize: '12px', border: '1px solid #cbd5e1', borderRadius: '7px', backgroundColor: '#ffffff', boxSizing: 'border-box' }}
               />
             </div>
           </div>
 
-          <div className="thin-scrollbar" style={{ height: '330px', maxHeight: '330px', overflowY: 'auto', padding: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div className="thin-scrollbar" style={{ height: 'min(415px, calc(82vh - 155px))', minHeight: '300px', maxHeight: 'min(415px, calc(82vh - 155px))', overflowY: 'auto', padding: '8px', display: 'flex', flexDirection: 'column', gap: '6px', boxSizing: 'border-box' }}>
             {listQuery.isLoading ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: '12.5px' }}>
                 جارٍ تحميل سجل الأكواد...
@@ -291,7 +286,7 @@ export function VanDiscountOtpDialog({ open, onClose, reps }: VanDiscountOtpDial
                   <VanDiscountOtpHistoryItem
                     key={item.id}
                     item={item}
-                    expanded={expandedIds.has(item.id)}
+                    expanded={expandedId === item.id}
                     isRevoking={revokingId === item.id}
                     onToggleExpand={toggleExpand}
                     onRevoke={(id) => void handleRevoke(id)}
