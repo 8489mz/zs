@@ -10,7 +10,7 @@ import { formatPercent, relativePercent } from '@/features/reports/lib/reports-f
 import type { EmployeeReportsSummary } from '@/features/reports/api/reports.api';
 
 type InventorySummary = { totalItems?: number; lowStock?: number; outOfStock?: number; healthy?: number; trackedLocations?: number };
-type BalancesSummary = { totalItems?: number; overLimit?: number };
+type BalancesSummary = { totalItems?: number; overLimit?: number; totalBalance?: number };
 
 type MetricsInput = {
   currentSection: ReportsSectionKey;
@@ -20,6 +20,7 @@ type MetricsInput = {
   // tenant-wide financial summary must not stand in for the scoped
   // report in the sales health rows (nonzero cards vs 0.00 summary).
   scopeFiltered?: boolean;
+  balancesScoped?: boolean;
   accountingFinancialSummary?: FinancialSummaryResponse | null;
   accountingCashMovement?: CashMovementResponse | null;
   accountingReceivablesPayables?: ReceivablesPayablesResponse | null;
@@ -38,6 +39,7 @@ export function useReportsWorkspaceMetrics({
   submittedRange,
   report,
   scopeFiltered,
+  balancesScoped,
   accountingFinancialSummary,
   accountingCashMovement,
   accountingReceivablesPayables,
@@ -120,7 +122,7 @@ export function useReportsWorkspaceMetrics({
         ];
       case 'balances':
         return [
-          { label: 'مديونيات العملاء', value: accountingReceivablesPayablesUnknown ? '—' : formatCurrency(receivablesTotals?.customerReceivables ?? 0) },
+          { label: 'مديونيات العملاء', value: balancesScoped ? (balancesUnknown ? '—' : formatCurrency(balancesQuery.data?.summary?.totalBalance ?? 0)) : accountingReceivablesPayablesUnknown ? '—' : formatCurrency(receivablesTotals?.customerReceivables ?? 0) },
           { label: 'مستحقات الموردين', value: accountingReceivablesPayablesUnknown ? '—' : formatCurrency(receivablesTotals?.supplierPayables ?? 0) },
           { label: 'عملاء بمديونية', value: balancesUnknown ? '—' : `${balancesQuery.data?.summary?.totalItems ?? 0} عميل` },
           { label: 'تجاوزوا الحد الائتماني', value: balancesUnknown ? '—' : `${balancesQuery.data?.summary?.overLimit ?? 0} عميل` },

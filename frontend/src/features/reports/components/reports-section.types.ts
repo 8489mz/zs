@@ -38,6 +38,7 @@ export type ReportsSectionContentProps = {
   discountedOnly?: boolean;
   onDiscountedOnlyChange?: (value: boolean) => void;
   scopeFiltered?: boolean;
+  balancesScoped?: boolean;
   accountingCashMovement?: CashMovementResponse | null;
   accountingCashMovementLoading?: boolean;
   accountingReceivablesPayables?: ReceivablesPayablesResponse | null;

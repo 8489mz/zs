@@ -95,7 +95,7 @@ export function useReportsWorkspaceActions({
   };
 
   const exportCustomerBalances = async () => {
-    const rows = await reportsApi.listAllCustomerBalances({ search: balancesSearch, filter: balancesFilter });
+    const rows = await reportsApi.listAllCustomerBalances({ search: balancesSearch, filter: balancesFilter, ...(locationId && locationId !== 'all' ? { locationId: Number(locationId) } : {}) });
     downloadExcelFile(`أرصدة العملاء ${todayDate}.xlsx`, ['name', 'phone', 'balance', 'creditLimit'], rows.map((item) => [item.name, item.phone, item.balance, item.creditLimit]));
   };
 
@@ -469,7 +469,7 @@ export function useReportsWorkspaceActions({
   };
 
   const printCustomerBalances = async (format: 'A4' | 'receipt' = 'A4') => {
-    const rows = await reportsApi.listAllCustomerBalances({ search: balancesSearch, filter: balancesFilter });
+    const rows = await reportsApi.listAllCustomerBalances({ search: balancesSearch, filter: balancesFilter, ...(locationId && locationId !== 'all' ? { locationId: Number(locationId) } : {}) });
     if (!rows.length) return;
     const isReceipt = format === 'receipt';
     const totalDebt = rows.reduce((s, c) => s + (c.balance || 0), 0);

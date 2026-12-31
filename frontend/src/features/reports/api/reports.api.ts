@@ -88,6 +88,7 @@ export interface CustomerBalancesQueryParams {
   pageSize?: number;
   search?: string;
   filter?: 'all' | 'high-balance' | 'over-limit';
+  locationId?: number;
 }
 
 interface ReportInventoryPageResponse {

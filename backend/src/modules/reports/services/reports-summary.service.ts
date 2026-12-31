@@ -538,10 +538,34 @@ export class ReportsSummaryService {
     const digits =
       typeof this.db.getExecutor === 'function' ? currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId)) : 2;
 
+    // INV-BALANCES-REP-VEHICLE-SCOPE: selecting a rep vehicle location
+    // (or a deliveryRepId) scopes customer balances to that rep's
+    // customers — assigned in metadata or served on his sales — never
+    // the whole tenant. A location with no rep scopes to nobody rather
+    // than silently showing everyone.
+    let repScopeIds: number[] | null = null;
+    if (isCust && (query.deliveryRepId || query.locationId)) {
+      if (query.deliveryRepId) {
+        repScopeIds = [Number(query.deliveryRepId)];
+      } else {
+        const reps = await this.db
+          .selectFrom('delivery_representatives')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('van_location_id', '=', Number(query.locationId))
+          .execute();
+        repScopeIds = reps.map((r: any) => Number(r.id));
+      }
+    }
+
     if (typeof this.db.getExecutor !== 'function') {
-      const partners = await this.db
+      let partners = await this.db
         .selectFrom(table)
-        .select(isCust ? ['id', 'name', 'phone', 'balance', 'credit_limit'] : ['id', 'name', 'phone', 'balance'])
+        .select(
+          isCust
+            ? ['id', 'name', 'phone', 'balance', 'credit_limit', 'metadata']
+            : ['id', 'name', 'phone', 'balance'],
+        )
         .where('is_active', '=', true)
         .where(this.tenantPredicate(auth))
         .orderBy('name', 'asc')
@@ -566,6 +590,33 @@ export class ReportsSummaryService {
             digits,
           );
 
+      if (repScopeIds) {
+        const served = await this.db
+          .selectFrom('sales')
+          .select(['customer_id', 'delivery_rep_id'])
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        const servedIds = new Set(
+          served
+            .filter((s: any) => repScopeIds!.includes(Number(s.delivery_rep_id)))
+            .map((s: any) => Number(s.customer_id)),
+        );
+        partners = partners.filter((p: any) => {
+          if (servedIds.has(Number(p.id))) return true;
+          let meta: Record<string, unknown> = {};
+          try {
+            meta = typeof p.metadata === 'string' ? JSON.parse(p.metadata) : p.metadata || {};
+          } catch {
+            meta = {};
+          }
+          if (repScopeIds!.includes(Number(meta.assigned_rep_id || 0))) return true;
+          return (
+            Array.isArray(meta.assigned_rep_ids) &&
+            meta.assigned_rep_ids.some((id) => repScopeIds!.includes(Number(id)))
+          );
+        });
+      }
+
       const payload = isCust
         ? buildCustomerBalancesPayload(partners, totals, query as Record<string, unknown>, digits)
         : buildSupplierBalancesPayload(partners, totals, query as Record<string, unknown>, digits);
@@ -587,6 +638,25 @@ export class ReportsSummaryService {
         group by ${sql.ref(partnerIdCol)}
       ) l on l.partner_id = p.id
       where p.tenant_id = ${tenantId} and p.is_active = true
+      ${
+        repScopeIds
+          ? sql`and (
+              exists (
+                select 1 from sales s
+                where s.tenant_id = ${tenantId} and s.customer_id = p.id
+                  and s.delivery_rep_id = any(${repScopeIds}::int[])
+              )
+              or coalesce((p.metadata->>'assigned_rep_id')::int, 0) = any(${repScopeIds}::int[])
+              or exists (
+                select 1 from jsonb_array_elements_text(
+                  case when jsonb_typeof(p.metadata->'assigned_rep_ids') = 'array'
+                    then p.metadata->'assigned_rep_ids' else '[]'::jsonb end
+                ) as rid(value)
+                where rid.value::int = any(${repScopeIds}::int[])
+              )
+            )`
+          : sql``
+      }
     `;
     const searchClause = search ? sql`and (b.name ilike ${`%${search}%`} or b.phone ilike ${`%${search}%`})` : sql``;
     const filterClause =
