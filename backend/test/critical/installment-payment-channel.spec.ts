@@ -319,33 +319,34 @@ async function main(): Promise<void> {
     console.log('  cash installment still posts Dr 1110 with channel cash passed');
   }
 
-  // 4. Bank transfer WITHOUT a reference is refused; nothing written.
+  // 4. Bank transfer WITHOUT a reference succeeds (reference is optional, aligned with van sales)
+  // and still posts channel 'bank', NULL reference, and Dr 1120.
   {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
       const anyDb = db as any;
       const service = buildService(db);
-      await assert.rejects(
-        () => service.payInstallment(1, { amount: 100, paymentMethod: 'bank_transfer' }, ADMIN),
-        (err: any) =>
-          err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED' && String(err.message || '').includes('transfer reference'),
-      );
-      assert.equal(await countRows(db, 'customer_payments'), 0);
-      assert.equal(await countRows(db, 'treasury_transactions'), 0);
-      assert.equal(await countRows(db, 'journal_entries'), 0);
-      assert.equal(await countRows(db, 'customer_ledger'), 0);
+      const result = await service.payInstallment(1, { amount: 100, paymentMethod: 'bank_transfer' }, ADMIN);
+      assert.equal((result as any).success, true);
+      const payment = await anyDb
+        .selectFrom('customer_payments')
+        .select(['payment_channel', 'transfer_reference'])
+        .executeTakeFirstOrThrow();
+      assert.equal(payment.payment_channel, 'bank');
+      assert.equal(payment.transfer_reference, null);
+      assert.equal(await journalDebitAccount(db), 1120);
       const installment = await anyDb
         .selectFrom('customer_installments')
         .select(['status', 'paid_amount'])
         .where('id', '=', 1)
         .executeTakeFirstOrThrow();
-      assert.equal(installment.status, 'pending');
-      assert.equal(Number(installment.paid_amount), 0);
+      assert.equal(installment.status, 'paid');
+      assert.equal(Number(installment.paid_amount), 100);
     } finally {
       await db.destroy();
     }
-    console.log('  bank_transfer without a reference is refused with nothing written passed');
+    console.log('  bank_transfer without a reference succeeds and posts Dr 1120 passed');
   }
 
   // 5. A missing method fails closed instead of defaulting to cash.

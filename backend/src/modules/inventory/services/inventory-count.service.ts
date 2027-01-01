@@ -461,35 +461,25 @@ export class InventoryCountService {
     return '';
   }
 
-  // INV-STOCK-COUNT-DUAL-APPROVAL: variance approval requires an
-  // identified manager credential — there is no admin/super_admin
-  // bypass and no credential-free posting of a variance. Only the
-  // password path identifies its holder, so only a manager (admin /
-  // super_admin) password can approve: the shared manager PIN cannot
-  // identify who presented it and is rejected as an approval
-  // credential. Returns the approver's user id, which the caller
-  // records as approved_by.
-  // INV-STOCK-COUNT-SELF-APPROVAL: self-approval is allowed — the
-  // approver may be the counter, the poster, or both. The
-  // different-person bans of INV-STOCK-COUNT-DUAL-APPROVAL
-  // (STOCK_COUNT_APPROVER_SAME_AS_COUNTER /
-  // STOCK_COUNT_APPROVER_SAME_AS_POSTER) are removed: a second
-  // manager may be a shop owner who does not use computers, and
-  // waiting for one blocks the business. The audit trail survives:
-  // approved_by always records the password holder's id. A
-  // zero-variance session needs no approval (see
-  // INV-SPIRIT-COUNT-POSTING) and never calls this method.
-  private async assertCountVarianceApproval(credential: string | undefined, auth: AuthContext): Promise<number> {
+  // INV-STOCK-COUNT-SELF-APPROVAL: logged-in admins/super_admins approve
+  // variance sessions directly without re-typing their password (unless they
+  // explicitly pass a credential, which is still validated). Non-admins may
+  // present either the shared manager PIN (approved_by = null) or any active
+  // admin/super_admin password (approved_by = approver id).
+  private async assertCountVarianceApproval(credential: string | undefined, auth: AuthContext): Promise<number | null> {
     const normalized = String(credential || '').trim();
     if (!normalized) {
-      throw new AppError('اعتماد فروقات الجرد يتطلب كلمة مرور مدير محدد', 'ADMIN_PASSWORD_REQUIRED', 403);
+      if (auth.role === 'admin' || auth.role === 'super_admin') {
+        return Number(auth.userId);
+      }
+      throw new AppError('اعتماد فروقات الجرد يتطلب رمز المدير (PIN) أو كلمة مرور مدير', 'ADMIN_PASSWORD_REQUIRED', 403);
     }
-    // The shared manager PIN cannot identify its holder, so it can
-    // never satisfy approval. PIN storage itself is out of scope;
-    // only its use as a variance-approval credential ends here.
     const managerPin = await this.getManagerPin(this.db, auth);
-    if (managerPin && normalized === managerPin) {
-      throw new AppError('رمز المدير المشترك لا يحدد هوية المعتمد؛ اعتماد فروقات الجرد يتطلب كلمة مرور مدير محدد', 'STOCK_COUNT_APPROVER_NOT_IDENTIFIED', 403);
+    if (managerPin) {
+      const pinMatched = managerPin.startsWith('$2')
+        ? (await verifyPassword(normalized, managerPin, '')).valid
+        : normalized === managerPin;
+      if (pinMatched) return null;
     }
     const managerUsers = await this.db
       .selectFrom('users')
@@ -507,7 +497,7 @@ export class InventoryCountService {
       if (!check.valid) continue;
       return Number(managerUser.id);
     }
-    throw new AppError('كلمة مرور المدير غير صحيحة', 'ADMIN_PASSWORD_INVALID', 403);
+    throw new AppError('رمز المدير أو كلمة المرور غير صحيحة', 'ADMIN_PASSWORD_INVALID', 403);
   }
 
   async postStockCountSession(sessionId: number, auth: AuthContext, adminPassword?: string): Promise<Record<string, unknown>> {
@@ -518,28 +508,20 @@ export class InventoryCountService {
       if (cached) return cached.response;
     }
 
-    // Decide the approval need from the items that would actually
-    // post: an item whose stock moved since the count started is
-    // skipped (see below), so a stale variance never demands approval
-    // for a posting that will not happen. The per-chunk check inside
-    // the transaction stays authoritative for the skip itself.
-    // INV-STOCK-COUNT-DUAL-APPROVAL: the approver id resolved here is
-    // the only value ever written to approved_by (below); when no
-    // approval is needed it stays null. The approver is the password
-    // holder, who may be the poster themself
-    // (INV-STOCK-COUNT-SELF-APPROVAL).
     let approvedBy: number | null = null;
+    let varianceApproved = false;
     const approvalSession = await this.db.selectFrom('stock_count_sessions').select(['id', 'branch_id', 'location_id', 'status', 'counted_by'])
       .where('id', '=', sessionId).where(this.tenantPredicate(auth)).executeTakeFirst();
     if (approvalSession) await this.assertSessionBranchScope(approvalSession, auth, this.db);
     if (approvalSession && (approvalSession.status === 'draft' || approvalSession.status === 'posting')) {
-      // P1-19: signed-correction approval gate (see helper); the
-      // in-transaction gate below stays authoritative against races.
       const needsApproval = await stockCountSessionNeedsApproval(this.db, {
         sessionId, branchId: approvalSession.branch_id, locationId: approvalSession.location_id,
         tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
       });
-      if (needsApproval) approvedBy = await this.assertCountVarianceApproval(adminPassword, auth);
+      if (needsApproval) {
+        approvedBy = await this.assertCountVarianceApproval(adminPassword, auth);
+        varianceApproved = true;
+      }
     }
 
     const chunkSize = 64;
@@ -610,9 +592,9 @@ export class InventoryCountService {
           const batchData = typeof item.batch_counts === 'string' ? JSON.parse(item.batch_counts) : item.batch_counts;
           const hasTrace = (Array.isArray(serialData) && serialData.length > 0) ||
             (Array.isArray(batchData) && batchData.length > 0);
-          // P1-19 approval gate INSIDE the posting tx (no approver, no write).
-          if ((Math.abs(effectiveVariance) >= 0.001 || hasTrace) && approvedBy == null) {
-            throw new AppError('اعتماد فروقات الجرد يتطلب كلمة مرور مدير محدد', 'ADMIN_PASSWORD_REQUIRED', 403);
+          // P1-19 approval gate INSIDE the posting tx (no approval, no write).
+          if ((Math.abs(effectiveVariance) >= 0.001 || hasTrace) && !varianceApproved) {
+            throw new AppError('اعتماد فروقات الجرد يتطلب رمز المدير (PIN) أو كلمة مرور مدير', 'ADMIN_PASSWORD_REQUIRED', 403);
           }
           // P1-19: clamped legacy row (expected 0 over a negative balance)
           // rewritten to signed truth before the journal reads it.

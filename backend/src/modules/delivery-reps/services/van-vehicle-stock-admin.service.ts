@@ -89,6 +89,18 @@ export class VanVehicleStockAdminService {
   }
 
   async listVehicleStock(tenantId: string) {
+    const alertDaysSetting = await this.anyDb
+      .selectFrom('settings')
+      .select(['value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', 'van_deferred_count_alert_days')
+      .executeTakeFirst()
+      .catch(() => null);
+    const parsedAlertDays = Number(alertDaysSetting?.value);
+    const alertThresholdDays =
+      Number.isFinite(parsedAlertDays) && parsedAlertDays >= 1 ? Math.min(30, Math.floor(parsedAlertDays)) : 2;
+    const nowMs = Date.now();
+
     const reps = await this.anyDb
       .selectFrom('delivery_representatives as dr')
       .leftJoin('stock_locations as loc', (join: any) =>
@@ -204,14 +216,24 @@ export class VanVehicleStockAdminService {
           swaps: pendingCounts.pendingSwaps,
         },
         pendingDeferredCount: pendingDeferred
-          ? {
-              tripId: Number(pendingDeferred.id),
-              deferredAt: String(pendingDeferred.stock_count_deferred_at),
-              sourceWarehouseId: pendingDeferred.source_warehouse_id
-                ? Number(pendingDeferred.source_warehouse_id)
-                : null,
-              items: deferredItems,
-            }
+          ? (() => {
+              const deferredAtStr = String(pendingDeferred.stock_count_deferred_at);
+              const deferredMs = Date.parse(deferredAtStr);
+              const deferredAgeDays = Number.isFinite(deferredMs)
+                ? Math.max(0, Math.floor((nowMs - deferredMs) / 86_400_000))
+                : 0;
+              return {
+                tripId: Number(pendingDeferred.id),
+                deferredAt: deferredAtStr,
+                deferredAgeDays,
+                isOverdue: deferredAgeDays >= alertThresholdDays,
+                alertThresholdDays,
+                sourceWarehouseId: pendingDeferred.source_warehouse_id
+                  ? Number(pendingDeferred.source_warehouse_id)
+                  : null,
+                items: deferredItems,
+              };
+            })()
           : null,
         items: items.map((i: any) => ({
           productId: Number(i.productId),

@@ -252,7 +252,8 @@ async function main(): Promise<void> {
       SELECT id, expected_qty, variance_qty FROM stock_count_items WHERE session_id = ${sessionA}`.execute(db);
     assert.equal(Number(itemA.rows[0].expected_qty), -5);
     assert.equal(Number(itemA.rows[0].variance_qty), 5);
-    await expectCode(countService.postStockCountSession(sessionA, AUTH), 'ADMIN_PASSWORD_REQUIRED');
+    const nonAdminAuth = { ...AUTH, role: 'cashier' } as never;
+    await expectCode(countService.postStockCountSession(sessionA, nonAdminAuth), 'ADMIN_PASSWORD_REQUIRED');
     assert.equal(await locQty(1, 1), -5);
     await countService.postStockCountSession(sessionA, AUTH, APPROVER_PASSWORD);
     assert.equal(await locQty(1, 1), 0);
@@ -278,7 +279,7 @@ async function main(): Promise<void> {
     await seedProduct(2, -5, 10);
     await seedStock(2, 1, 1, -5);
     const itemB = await seedCountSession(102, 2, 0, 0);
-    await expectCode(countService.postStockCountSession(102, AUTH), 'ADMIN_PASSWORD_REQUIRED');
+    await expectCode(countService.postStockCountSession(102, nonAdminAuth), 'ADMIN_PASSWORD_REQUIRED');
     assert.equal(await locQty(2, 1), -5);
     await countService.postStockCountSession(102, AUTH, APPROVER_PASSWORD);
     assert.equal(await locQty(2, 1), 0);

@@ -52,6 +52,15 @@ export function formatDailyDigest(data: DailyDigestData, ctx: FormatAlertContext
   if ((data.overdueInTransitCount ?? 0) > 0) {
     lines.push(`<b>⚠️ تحويلات متأخرة بالطريق:</b> ${data.overdueInTransitCount} إذن لم يُستلم بعد`);
   }
+  if ((data.overdueDeferredVanCounts?.count ?? 0) > 0) {
+    const overdue = data.overdueDeferredVanCounts!;
+    lines.push(`<b>تنبيه جرد سيارات الفان المتأخر (أكثر من ${overdue.thresholdDays} يوم):</b> ${overdue.count} سيارة`);
+    overdue.reps
+      .slice(0, 5)
+      .forEach((r, idx) =>
+        lines.push(`${idx + 1}. ${escapeHtml(r.repName)} — متأخر منذ ${r.ageDays} يوم (رحلة #${r.tripId})`),
+      );
+  }
   return lines.join('\n');
 }
 
@@ -73,6 +82,15 @@ export function formatMorningBrief(data: MorningBriefData, ctx: FormatAlertConte
   );
   lines.push(`<b>أصناف نفد رصيدها بالأمس:</b> ${data.outOfStockYesterday.totalCount}`);
   data.outOfStockYesterday.names.slice(0, 10).forEach((name, idx) => lines.push(`${idx + 1}. ${escapeHtml(name)}`));
+  if ((data.overdueDeferredVanCounts?.count ?? 0) > 0) {
+    const overdue = data.overdueDeferredVanCounts!;
+    lines.push(`<b>تنبيه جرد سيارات الفان المتأخر (أكثر من ${overdue.thresholdDays} يوم):</b> ${overdue.count} سيارة`);
+    overdue.reps
+      .slice(0, 5)
+      .forEach((r, idx) =>
+        lines.push(`${idx + 1}. ${escapeHtml(r.repName)} — متأخر منذ ${r.ageDays} يوم (رحلة #${r.tripId})`),
+      );
+  }
   return lines.join('\n');
 }
 

@@ -21,6 +21,7 @@ import {
   DEFAULT_CASHIER_PERMS,
   getAdminTemplatePermissions,
   getUserRoleTemplates,
+  SMALL_SHOP_OPERATOR_PERMS,
   splitPermissionsByActorGrant,
   USER_ROLE_TEMPLATES,
 } from '@/features/settings/components/user-management.shared';
@@ -95,74 +96,70 @@ describe('splitPermissionsByActorGrant', () => {
   });
 });
 
-describe('cashier template is maximal for the daily job (INV-CASHIER-DEFAULT-MAXIMAL)', () => {
-  /* The cashier default must give a new cashier everything that
-   * removes a supervisor gate or speeds the daily job — discount,
-   * direct return, price fix, wholesale price, and the read-only
-   * screens — and nothing that opens the books, rewrites posted
-   * invoices, deletes, or administers the system. Reps and
-   * attendance were already in the default (deliveryReps gates
-   * every rep endpoint; hrAttendance gates the attendance
-   * endpoints and the employees list) and stay pinned here.
-   * canManageBranchStock and canAdjustInventory were added so a
-   * new cashier can add a product and create it with opening
-   * stock without a supervisor gate (branch-stock write and
-   * opening-stock create are server-gated on those keys).
-   * 'reports' was REMOVED: a cashier seeing reports mid-shift
-   * breaks the blind close. */
-  const EXPECTED_CASHIER_PERMISSIONS = [
+describe('cashier default is safe least-privilege & smallShop preserves broad preset (INV-CASHIER-DEFAULT-SAFE)', () => {
+  /* A new cashier across any Egyptian/Arab retail tenant gets safe
+   * counter-operations permissions only (sell, own shift drawer,
+   * customers, returns under shop PIN policy, print, self-attendance,
+   * plus feature-gated kitchen/services/van-rep login). Back-office
+   * powers (treasury, purchases, suppliers, accounts, products,
+   * inventory, stock adjustments, price/discount overrides, direct
+   * return without PIN, HR) stay OFF by default and live one click
+   * away in the `smallShop` template for solo/small shops. */
+  const EXPECTED_SAFE_CASHIER_PERMISSIONS = [
+    'canPrint', 'cashDrawer', 'customers', 'dashboard', 'deliveryReps',
+    'hrAttendance', 'kitchen', 'returns', 'sales', 'services',
+  ];
+  const EXPECTED_SMALL_SHOP_PERMISSIONS = [
     'accounts', 'canAdjustInventory', 'canDirectReturn', 'canDiscount', 'canEditPrice',
     'canManageBranchStock', 'canPrint', 'canSellWholesale',
     'cashDrawer', 'customers', 'dashboard', 'deliveryReps', 'hr', 'hrAttendance', 'inventory',
     'kitchen', 'pricingCenterView', 'products', 'purchases', 'returns', 'sales',
     'services', 'suppliers', 'treasury',
   ];
+  const BACKOFFICE_EXCLUDED_FROM_DEFAULT_CASHIER = [
+    'treasury', 'purchases', 'suppliers', 'accounts', 'products', 'inventory',
+    'pricingCenterView', 'canDiscount', 'canDirectReturn', 'canEditPrice',
+    'canSellWholesale', 'canManageBranchStock', 'canAdjustInventory', 'hr',
+  ];
   const FORBIDDEN_CASHIER_PERMISSIONS = [
     'accounting', 'canEditInvoices', 'canDelete', 'settings',
     'canManageSettings', 'canManageBackups', 'canEditUsers', 'canManageUsers', 'reports',
   ];
 
-  it('cashier template is exactly the 24-key maximal set', () => {
+  it('default cashier template is the 10-key safe POS operational set', () => {
     const cashier = USER_ROLE_TEMPLATES.cashier;
     expect(cashier.role).toBe('cashier');
-    expect([...cashier.permissions].sort()).toEqual([...EXPECTED_CASHIER_PERMISSIONS].sort());
-    expect(cashier.permissions).toHaveLength(24);
+    expect([...cashier.permissions].sort()).toEqual([...EXPECTED_SAFE_CASHIER_PERMISSIONS].sort());
+    expect(cashier.permissions).toHaveLength(10);
   });
 
-  it('blankUserDraft(cashier) carries the same set', () => {
-    expect([...blankUserDraft('cashier').permissions].sort()).toEqual([...EXPECTED_CASHIER_PERMISSIONS].sort());
+  it('blankUserDraft(cashier) carries the safe 10-key set', () => {
+    expect([...blankUserDraft('cashier').permissions].sort()).toEqual([...EXPECTED_SAFE_CASHIER_PERMISSIONS].sort());
   });
 
-  it('DEFAULT_CASHIER_PERMS is the same set (single source of truth)', () => {
-    expect([...DEFAULT_CASHIER_PERMS].sort()).toEqual([...EXPECTED_CASHIER_PERMISSIONS].sort());
+  it('DEFAULT_CASHIER_PERMS matches USER_ROLE_TEMPLATES.cashier (single source of truth)', () => {
+    expect([...DEFAULT_CASHIER_PERMS].sort()).toEqual([...EXPECTED_SAFE_CASHIER_PERMISSIONS].sort());
   });
 
-  it('includes the two supervisor gates the owner ticked by hand (discount + direct return)', () => {
-    expect(USER_ROLE_TEMPLATES.cashier.permissions).toContain('canDiscount');
-    expect(USER_ROLE_TEMPLATES.cashier.permissions).toContain('canDirectReturn');
+  it('keeps treasury, purchases, inventory adjustments, price/discount overrides, and direct returns OUT of default cashier', () => {
+    for (const key of BACKOFFICE_EXCLUDED_FROM_DEFAULT_CASHIER) {
+      expect(USER_ROLE_TEMPLATES.cashier.permissions).not.toContain(key);
+      expect(DEFAULT_CASHIER_PERMS).not.toContain(key);
+    }
   });
 
-  it('includes the branch-stock and inventory-adjustment gates (product add / opening stock)', () => {
-    /* canManageBranchStock: inventory-scope.service.ts
-     * assertLocationScope 'write' on branch_stock locations throws
-     * LOCATION_SCOPE_FORBIDDEN without it — this is why cashier
-     * Baghdadi could not add a product. canAdjustInventory: product
-     * create with opening stock > 0 throws
-     * INVENTORY_ADJUSTMENT_FORBIDDEN without it. */
-    expect(USER_ROLE_TEMPLATES.cashier.permissions).toContain('canManageBranchStock');
-    expect(USER_ROLE_TEMPLATES.cashier.permissions).toContain('canAdjustInventory');
-    expect(DEFAULT_CASHIER_PERMS).toContain('canManageBranchStock');
-    expect(DEFAULT_CASHIER_PERMS).toContain('canAdjustInventory');
+  it('smallShop template preserves the 24-key broad operational set one click away', () => {
+    const smallShop = USER_ROLE_TEMPLATES.smallShop;
+    expect(smallShop.role).toBe('cashier');
+    expect([...smallShop.permissions].sort()).toEqual([...EXPECTED_SMALL_SHOP_PERMISSIONS].sort());
+    expect([...SMALL_SHOP_OPERATOR_PERMS].sort()).toEqual([...EXPECTED_SMALL_SHOP_PERMISSIONS].sort());
+    expect(smallShop.permissions).toHaveLength(24);
   });
 
-  it('keeps reports out of the default (blind close)', () => {
-    expect(USER_ROLE_TEMPLATES.cashier.permissions).not.toContain('reports');
-    expect(DEFAULT_CASHIER_PERMS).not.toContain('reports');
-  });
-
-  it('keeps the books, posted invoices, delete and system admin out of the default', () => {
+  it('keeps reports, books, posted invoice edits, delete, and system admin out of BOTH cashier templates', () => {
     for (const key of FORBIDDEN_CASHIER_PERMISSIONS) {
       expect(USER_ROLE_TEMPLATES.cashier.permissions).not.toContain(key);
+      expect(USER_ROLE_TEMPLATES.smallShop.permissions).not.toContain(key);
     }
   });
 });

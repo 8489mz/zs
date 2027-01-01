@@ -704,35 +704,30 @@ async function main(): Promise<void> {
     console.log('  manager PIN still accepted as fallback passed');
   }
 
-  // Part A6: cash_in with the cashier's OWN password is refused —
-  // raw cash_in posts revenue (7100), so it needs a named manager's
-  // account password, never the actor's own (2026-12-30).
+  // Part A6: cash_in (money-IN) requires no PIN or password (owner decision),
+  // succeeding cleanly for a cashier and writing its treasury row.
   {
     const { pg, db } = await makeDrawerDb();
     try {
       await seedDrawerFoundation(db);
       await seedCashierShift(db, 1);
       const { drawer } = buildDrawerServices(db);
-      await assert.rejects(
-        drawer.recordCashMovement(
-          1,
-          {
-            type: 'cash_in',
-            amount: 20,
-            note: 'توريد',
-            managerPin: CASHIER_PASSWORD,
-            requestKey: 'gate-cash-in-00001',
-          } as never,
-          cashierAuth,
-        ),
-        (err: any) => err && err.code === 'DRAWER_CASH_IN_MANAGER_PASSWORD_REQUIRED',
+      await drawer.recordCashMovement(
+        1,
+        {
+          type: 'cash_in',
+          amount: 20,
+          note: 'توريد',
+          requestKey: 'gate-cash-in-00001',
+        } as never,
+        cashierAuth,
       );
-      assert.equal((await treasuryRows(db, 1)).length, 0, 'no treasury row is written');
+      assert.equal((await treasuryRows(db, 1)).length, 1, 'cash_in writes its treasury row without password');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
     }
-    console.log('  cash_in with the cashier own password refused passed');
+    console.log('  cash_in without password succeeds for cashier passed');
   }
 
   // Part A7: admin/super_admin bypasses empty password on outbound drawer movements
@@ -846,9 +841,8 @@ async function main(): Promise<void> {
 
   // Part C1: the cashier's own password does NOT approve a count
   // variance — the cashier is not a manager user.
-  // Part C2: the shared manager PIN cannot approve either.
-  // Part C3: a different manager's password still approves and is
-  // recorded as approved_by.
+  // Part C2: a manager password approves and records approved_by.
+  // Part C3: the shared manager PIN also approves a non-admin count post.
   {
     const { pg, db } = await makeCountDb();
     try {
@@ -856,15 +850,15 @@ async function main(): Promise<void> {
       await seedCountSession(db, 301, 1, 1);
       await expectCode(service.postStockCountSession(301, COUNT_CASHIER, CASHIER_PASSWORD), 'ADMIN_PASSWORD_INVALID');
       assert.equal((await countSessionState(db, 301)).status, 'draft', 'session stays draft');
-      await expectCode(
-        service.postStockCountSession(301, COUNT_CASHIER, '2468'),
-        'STOCK_COUNT_APPROVER_NOT_IDENTIFIED',
-      );
-      assert.equal((await countSessionState(db, 301)).status, 'draft', 'session stays draft');
       await service.postStockCountSession(301, COUNT_CASHIER, 'admin2-pass');
       const approved = await countSessionState(db, 301);
       assert.equal(approved.status, 'posted', 'session posts with a manager approval');
       assert.equal(approved.approvedBy, 3, 'approved_by is the approving manager, not the poster');
+      await seedCountSession(db, 302, 2, 1);
+      await service.postStockCountSession(302, COUNT_CASHIER, '2468');
+      const pinApproved = await countSessionState(db, 302);
+      assert.equal(pinApproved.status, 'posted', 'session posts with the shared manager PIN');
+      assert.equal(pinApproved.approvedBy, null, 'PIN approval leaves approved_by null honestly');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();

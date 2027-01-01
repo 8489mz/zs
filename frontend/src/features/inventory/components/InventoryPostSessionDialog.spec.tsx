@@ -65,7 +65,7 @@ function makeSession(varianceQty: number): StockCountSession {
 }
 
 describe('post stock count session approval field', () => {
-  it('shows the approval field to an admin posting a variance, with the corrected label and hint', () => {
+  it('lets a logged-in admin post a variance directly without re-typing their password', () => {
     useAuthStore.setState({ user: makeUser('admin') });
     const onConfirm = vi.fn();
     render(
@@ -77,21 +77,13 @@ describe('post stock count session approval field', () => {
       />,
     );
 
-    const approverInput = screen.getByLabelText(/كلمة مرور المدير المعتمد/);
-    expect(screen.getByText(/الرمز المشترك لا يكفي/)).toBeTruthy();
-
-    // Confirming without a password is blocked.
-    fireEvent.click(screen.getByRole('button', { name: /اعتماد الجلسة/ }));
-    expect(onConfirm).toHaveBeenCalledTimes(0);
-
-    // With a password the confirm carries the credential.
-    fireEvent.change(approverInput, { target: { value: 'sole-pass' } });
+    expect(screen.queryByLabelText(/رمز المدير/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /اعتماد الجلسة/ }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(onConfirm).toHaveBeenCalledWith({ managerPin: 'sole-pass' });
+    expect(onConfirm).toHaveBeenCalledWith({ managerPin: '' });
   });
 
-  it('shows the same approval field to a non-admin posting a variance', () => {
+  it('asks a non-admin posting a variance for the manager PIN or password', () => {
     useAuthStore.setState({ user: makeUser('cashier') });
     const onConfirm = vi.fn();
     render(
@@ -102,11 +94,18 @@ describe('post stock count session approval field', () => {
         onConfirm={onConfirm}
       />,
     );
-    expect(screen.getByLabelText(/كلمة مرور المدير المعتمد/)).toBeTruthy();
+    const pinInput = screen.getByLabelText(/رمز المدير/);
+    fireEvent.click(screen.getByRole('button', { name: /اعتماد الجلسة/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(0);
+
+    fireEvent.change(pinInput, { target: { value: '2468' } });
+    fireEvent.click(screen.getByRole('button', { name: /اعتماد الجلسة/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith({ managerPin: '2468' });
   });
 
   it('shows no approval field for a zero-variance session and confirms without any credential', () => {
-    useAuthStore.setState({ user: makeUser('admin') });
+    useAuthStore.setState({ user: makeUser('cashier') });
     const onConfirm = vi.fn();
     render(
       <InventoryPostSessionDialog
@@ -116,7 +115,7 @@ describe('post stock count session approval field', () => {
         onConfirm={onConfirm}
       />,
     );
-    expect(screen.queryByLabelText(/كلمة مرور المدير المعتمد/)).toBeNull();
+    expect(screen.queryByLabelText(/رمز المدير/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /اعتماد الجلسة/ }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith({ managerPin: '' });

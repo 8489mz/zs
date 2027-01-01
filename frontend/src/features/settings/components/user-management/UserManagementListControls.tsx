@@ -69,8 +69,25 @@ export function UserManagementQuickActions({
         }}
         onClick={() => onApplyTemplate('cashier')}
       >
-        {isMaritime ? t('settings.user_management.user_management_list_controls.s2', "قالب عمليات") : isContracting ? t('settings.user_management.user_management_list_controls.s3', "قالب مشاريع") : t('settings.user_management.user_management_list_controls.s4', "قالب كاشير")}
+        {isMaritime ? t('settings.user_management.user_management_list_controls.s2', "قالب عمليات") : isContracting ? t('settings.user_management.user_management_list_controls.s3', "قالب مشاريع") : t('settings.user_management.user_management_list_controls.s4', "قالب كاشير (آمن)")}
       </Button>
+      {!isMaritime && !isContracting ? (
+        <Button
+          type="button"
+          variant={activeTemplate === 'smallShop' ? 'primary' : 'secondary'}
+          style={{
+            fontSize: '11.5px',
+            padding: '4px 10px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+            ...(activeTemplate === 'smallShop' ? { outline: '2px dashed var(--primary-color, #170c5c)', outlineOffset: '2px' } : {}),
+          }}
+          onClick={() => onApplyTemplate('smallShop')}
+          title="قالب المحلات الصغيرة: يمنح المشغّل صلاحيات المبيعات والمشتريات والمخزون والخزينة دفعة واحدة"
+        >
+          قالب مشغّل محل صغير
+        </Button>
+      ) : null}
       <Button
         type="button"
         variant={activeTemplate === 'owner' ? 'primary' : 'secondary'}

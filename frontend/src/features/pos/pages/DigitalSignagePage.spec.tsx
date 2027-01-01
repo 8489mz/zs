@@ -313,7 +313,7 @@ describe('DigitalSignagePage wiring (R-B5 fallback + R-B6 error state)', () => {
   it('shows a visible disconnected state — never the welcome screen — when the query fails, and retry works', async () => {
     listPageMock.mockRejectedValueOnce(new Error('Network failed'));
     listPageMock.mockResolvedValue({
-      products: [product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2026-12-31' })] })],
+      products: [product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2099-12-31' })] })],
     });
     const { container } = renderPage();
 
@@ -328,7 +328,7 @@ describe('DigitalSignagePage wiring (R-B5 fallback + R-B6 error state)', () => {
 
   it('renders a real offer at its real price, never the invented 15% off', async () => {
     listPageMock.mockResolvedValue({
-      products: [product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2026-12-31' })] })],
+      products: [product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2099-12-31' })] })],
     });
     const { container } = renderPage();
 
@@ -340,7 +340,7 @@ describe('DigitalSignagePage wiring (R-B5 fallback + R-B6 error state)', () => {
 
 describe('DigitalSignagePage stale refetch (INV-REST-SIGNAGE-REFETCH-INDICATOR, R8-D)', () => {
   const offered = () =>
-    product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2026-12-31' })] });
+    product({ offers: [offer({ value: 20, from: '2026-01-01', to: '2099-12-31' })] });
 
   it('shows a stale banner with retry while keeping the last-known offer after a background refetch fails', async () => {
     listPageMock.mockResolvedValue({ products: [offered()] });
@@ -374,7 +374,7 @@ describe('DigitalSignagePage stale refetch (INV-REST-SIGNAGE-REFETCH-INDICATOR, 
     await screen.findByText('تعذّر تحديث العروض');
 
     listPageMock.mockResolvedValue({
-      products: [product({ offers: [offer({ value: 30, from: '2026-01-01', to: '2026-12-31' })] })],
+      products: [product({ offers: [offer({ value: 30, from: '2026-01-01', to: '2099-12-31' })] })],
     });
     fireEvent.click(screen.getByText('إعادة المحاولة'));
 

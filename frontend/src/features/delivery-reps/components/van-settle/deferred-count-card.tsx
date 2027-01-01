@@ -71,25 +71,57 @@ export const DeferredCountCard: React.FC<{
     }
   };
 
+  const deferredMs = pending.deferredAt ? Date.parse(pending.deferredAt) : Number.NaN;
+  const deferredAgeDays = Number.isFinite(deferredMs)
+    ? Math.max(0, Math.floor((Date.now() - deferredMs) / 86_400_000))
+    : 0;
+  const isOverdueDeferred = deferredAgeDays >= 2;
+
   return (
     <div
       style={{
         backgroundColor: "#ffffff",
         borderRadius: "16px",
-        border: "1px solid #bfdbfe",
+        border: isOverdueDeferred ? "1px solid #fca5a5" : "1px solid #bfdbfe",
         padding: "16px",
       }}
     >
-      <h3
+      <div
         style={{
-          fontSize: "15px",
-          fontWeight: 800,
-          color: "#0f172a",
-          margin: "0 0 4px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          flexWrap: "wrap",
+          marginBottom: "4px",
         }}
       >
-        جرد معلّق — بضاعة السيارة ({pending.items.length} صنف)
-      </h3>
+        <h3
+          style={{
+            fontSize: "15px",
+            fontWeight: 800,
+            color: "#0f172a",
+            margin: 0,
+          }}
+        >
+          جرد معلّق — بضاعة السيارة ({pending.items.length} صنف)
+        </h3>
+        {isOverdueDeferred ? (
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              padding: "2px 8px",
+              borderRadius: "999px",
+              background: "#fee2e2",
+              color: "#b91c1c",
+              border: "1px solid #fca5a5",
+            }}
+          >
+            متأخر منذ {deferredAgeDays} يوم — يُنصح بالجرد اليوم
+          </span>
+        ) : null}
+      </div>
       <p
         style={{
           fontSize: "12px",

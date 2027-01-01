@@ -123,6 +123,25 @@ describe('VehicleStockPanel', () => {
     });
   });
 
+  it('surfaces non-blocking overdue badge and warning banner when deferred count exceeds threshold days', async () => {
+    mockList.mockResolvedValue([
+      {
+        ...deferredVehicle,
+        pendingDeferredCount: {
+          ...deferredVehicle.pendingDeferredCount,
+          deferredAgeDays: 4,
+          isOverdue: true,
+          alertThresholdDays: 2,
+        },
+      },
+    ]);
+    renderPanel();
+
+    expect(await screen.findByText('جرد معلق · متأخر 4 يوم')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('متأخر منذ 4 يوم');
+    expect(screen.getByRole('alert').textContent).toContain('جرد صباحي معلق');
+  });
+
   it('defaults to browse mode with no pending count, loads more on rep, and executes full return via confirmation modal', async () => {
     mockList.mockResolvedValue([{ ...deferredVehicle, pendingDeferredCount: null }]);
     mockReturn.mockResolvedValue({

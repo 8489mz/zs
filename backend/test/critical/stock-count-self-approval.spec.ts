@@ -247,15 +247,17 @@ async function main(): Promise<void> {
     assert.equal(posterApproved.status, 'posted');
     assert.equal(posterApproved.approvedBy, 10);
 
-    // Case (c): single-admin tenant — the shared manager PIN still
-    // cannot identify an approver, and a wrong password still fails.
+    // Case (c): wrong password still fails (ADMIN_PASSWORD_INVALID),
+    // while shared manager PIN approves with approved_by = null.
     await seedProduct(db, 't2', 'a2', 2, 2, 103);
     await sql`UPDATE product_location_stock SET qty = 90 WHERE product_id = 103 AND location_id = 2`.execute(db);
     await seedSession(db, 't2', 'a2', 2, 2, 403, 103, 90, 85, 11);
-    await expectCode(service.postStockCountSession(403, SOLE_ADMIN, '2468'), 'STOCK_COUNT_APPROVER_NOT_IDENTIFIED');
-    assert.equal((await sessionState(db, 403)).status, 'draft');
     await expectCode(service.postStockCountSession(403, SOLE_ADMIN, 'wrong-pass'), 'ADMIN_PASSWORD_INVALID');
     assert.equal((await sessionState(db, 403)).status, 'draft');
+    await service.postStockCountSession(403, T2_CASHIER, '2468');
+    const pinPosted = await sessionState(db, 403);
+    assert.equal(pinPosted.status, 'posted');
+    assert.equal(pinPosted.approvedBy, null);
 
     // Case (d): multi-admin tenant — an admin posting their own
     // count with their own password approves (counter == poster ==

@@ -238,9 +238,7 @@ async function main(): Promise<void> {
     assert.ok(note1.includes('اعتماد منفرد بقرار إداري'), 'shrinkage note must carry the solo-override stamp');
     assert.ok(note1.includes('المستلم admin'), 'shrinkage note must name the receiver');
 
-    // Case A2: solo admin supplying their OWN password as the approval
-    // secret is still refused — the override takes no secret at all,
-    // and a supplied secret must still differ (P3 precedent).
+    // Case A2: a wrong approval secret is still refused with MANAGER_AUTH_INVALID.
     await seedProduct(db, 2, 100, 10);
     const t2 = await makeTransfer(service, [{ productId: 2, qty: 10 }]);
     const t2item = await transferItemId(db, t2, 2);
@@ -248,9 +246,9 @@ async function main(): Promise<void> {
       service.receiveStockTransfer(t2, AUTH, {
         items: [{ itemId: t2item, receivedQty: 8 }],
         varianceReason: REASON,
-        approvalSecret: RECEIVER_PASSWORD,
+        approvalSecret: 'wrong-secret',
       } as never),
-      /TRANSFER_SHORTAGE_SELF_APPROVAL/,
+      /MANAGER_AUTH_INVALID/,
     );
     assert.equal(await transferStatus(db, t2), 'sent');
     assert.equal(await lossCount(db, t2), 0);
@@ -267,21 +265,8 @@ async function main(): Promise<void> {
     assert.equal(await transferStatus(db, t2), 'sent');
     assert.equal(await lossCount(db, t2), 0);
 
-    // Case A4: the shared manager PIN still cannot satisfy the gate,
-    // even for a solo admin — the PIN identifies no approver.
-    await assert.rejects(
-      service.receiveStockTransfer(t2, AUTH, {
-        items: [{ itemId: t2item, receivedQty: 8 }],
-        varianceReason: REASON,
-        approvalSecret: MANAGER_PIN,
-      } as never),
-      /TRANSFER_SHORTAGE_APPROVAL_REQUIRED/,
-    );
-    assert.equal(await transferStatus(db, t2), 'sent');
-    assert.equal(await lossCount(db, t2), 0);
-
-    // Case A5: a non-admin receiver can never use the override — a
-    // cashier receiving with no secret is still refused.
+    // Case A4: a non-admin receiver with no secret is refused, while the
+    // shared manager PIN satisfies approval for a shortfall receipt.
     await assert.rejects(
       service.receiveStockTransfer(t2, CASHIER_AUTH, {
         items: [{ itemId: t2item, receivedQty: 8 }],
@@ -292,36 +277,52 @@ async function main(): Promise<void> {
     assert.equal(await transferStatus(db, t2), 'sent');
     assert.equal(await lossCount(db, t2), 0);
 
+    const tPin = await makeTransfer(service, [{ productId: 2, qty: 10 }]);
+    const tPinItem = await transferItemId(db, tPin, 2);
+    await service.receiveStockTransfer(tPin, AUTH, {
+      items: [{ itemId: tPinItem, receivedQty: 8 }],
+      varianceReason: REASON,
+      approvalSecret: MANAGER_PIN,
+    } as never);
+    assert.equal(await transferStatus(db, tPin), 'received');
+    assert.equal(await lossCount(db, tPin), 1);
+
     // Phase B: a SECOND active admin exists — no second approval is
     // required either (INV-SECOND-MANAGER-PASSWORD-REMOVED).
     await sql`INSERT INTO users VALUES (2, 't1', 'approver', 1, 'admin', ${approverRecord.hash}, ${approverRecord.salt}, true)`.execute(
       db,
     );
 
-    // Case B1: supplying your OWN password as the approval secret is
-    // still refused — the override takes no secret at all, and a
-    // supplied secret must still differ (P3 precedent).
-    await assert.rejects(
-      service.receiveStockTransfer(t2, AUTH, {
-        items: [{ itemId: t2item, receivedQty: 8 }],
-        varianceReason: REASON,
-        approvalSecret: RECEIVER_PASSWORD,
-      } as never),
-      /TRANSFER_SHORTAGE_SELF_APPROVAL/,
-    );
-    assert.equal(await transferStatus(db, t2), 'sent');
-    assert.equal(await lossCount(db, t2), 0);
+    // Case B1: supplying receiver's own valid admin password succeeds
+    // (no second-manager deadlock).
+    const tOwn = await makeTransfer(service, [{ productId: 2, qty: 10 }]);
+    const tOwnItem = await transferItemId(db, tOwn, 2);
+    await service.receiveStockTransfer(tOwn, AUTH, {
+      items: [{ itemId: tOwnItem, receivedQty: 8 }],
+      varianceReason: REASON,
+      approvalSecret: RECEIVER_PASSWORD,
+    } as never);
+    assert.equal(await transferStatus(db, tOwn), 'received');
+    assert.equal(await lossCount(db, tOwn), 1);
 
-    // Case B2: with a second active admin present, no approvalSecret MUST be refused.
-    await assert.rejects(
-      service.receiveStockTransfer(t2, AUTH, {
-        items: [{ itemId: t2item, receivedQty: 8 }],
-        varianceReason: REASON,
-      } as never),
-      /TRANSFER_SHORTAGE_APPROVAL_REQUIRED/,
-    );
-    assert.equal(await transferStatus(db, t2), 'sent');
-    assert.equal(await lossCount(db, t2), 0);
+    // Case B2: no secret is accepted even when a second admin exists —
+    // the admin accepts alone, stamped the same way as A1.
+    await service.receiveStockTransfer(t2, AUTH, {
+      items: [{ itemId: t2item, receivedQty: 8 }],
+      varianceReason: REASON,
+    } as never);
+    assert.equal(await transferStatus(db, t2), 'received');
+    assert.equal(await lossCount(db, t2), 1);
+    assert.equal(await itemReason(db, t2item), REASON);
+    const auditB2 = await latestAuditDetails(db);
+    assert.ok(auditB2.includes('اعتماد فاقد منفرد بقرار إداري'), 'audit log must carry the solo-override stamp');
+    assert.ok(auditB2.includes('admin'), 'audit log must name the receiver');
+    assert.ok(auditB2.includes('بفاقد 2'), 'audit log must record the shortfall amount');
+    assert.ok(auditB2.includes(REASON), 'audit log must record the reason');
+    assert.ok(!auditB2.includes('ثانٍ'), 'audit log must carry no second-manager reference at all');
+    const noteB2 = await lossNote(db, t2);
+    assert.ok(noteB2.includes('اعتماد منفرد بقرار إداري'), 'shrinkage note must carry the solo-override stamp');
+    assert.ok(noteB2.includes('المستلم admin'), 'shrinkage note must name the receiver');
 
     // Case B3: a DIFFERENT admin approving works as before, with NO
     // override stamp in the audit log or the shrinkage note. (A fresh

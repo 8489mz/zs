@@ -8,6 +8,7 @@ export type VanRepFinancialLedgerDeps = {
   audit: AuditService;
   accountingPosting: AccountingPostingService;
   cashDrawerService?: import('../../../../common/utils/cash-drawer-balance.port').CashDrawerBalancePort;
+  ownerAlerts?: import('../../../../common/utils/owner-alert.port').OwnerAlertPort;
   verifySupervisorPin: (
     tenantId: string,
     pinInput?: string | null,

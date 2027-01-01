@@ -197,16 +197,16 @@ async function main(): Promise<void> {
       };
     }
 
-    // Case 1: an admin posting their own count (counter = poster = 1)
-    // with a variance and no credential is rejected (the bypass is
-    // gone); their own password approves and records them as the
-    // approver (self-approval allowed, INV-STOCK-COUNT-SELF-APPROVAL).
+    // Case 1: a logged-in admin posting their own count with a variance
+    // approves directly from their authenticated session without re-typing
+    // their password (approved_by = 1). A non-admin without a credential is
+    // still rejected with ADMIN_PASSWORD_REQUIRED.
     await seedProduct(db, 1);
     await sql`UPDATE product_location_stock SET qty = 90 WHERE product_id = 1 AND location_id = 1`.execute(db);
     await seedSession(db, 301, 1, 90, 85, 1);
-    await expectCode(service.postStockCountSession(301, ADMIN1), 'ADMIN_PASSWORD_REQUIRED');
+    await expectCode(service.postStockCountSession(301, CASHIER), 'ADMIN_PASSWORD_REQUIRED');
     assert.equal((await sessionState(db, 301)).status, 'draft');
-    await service.postStockCountSession(301, ADMIN1, 'admin1-pass');
+    await service.postStockCountSession(301, ADMIN1);
     const selfApproved = await sessionState(db, 301);
     assert.equal(selfApproved.status, 'posted');
     assert.equal(selfApproved.approvedBy, 1);
@@ -235,31 +235,32 @@ async function main(): Promise<void> {
     assert.equal(posterApproved.status, 'posted');
     assert.equal(posterApproved.approvedBy, 1);
 
-    // Case 4: the shared manager PIN cannot identify its holder, so
-    // it can never satisfy dual control -- even for a session whose
-    // counter and poster are both different people.
+    // Case 4 & 5: wrong password is rejected (ADMIN_PASSWORD_INVALID),
+    // while the shared manager PIN approves a non-admin variance post
+    // (approved_by = null, honest attribution).
     await seedProduct(db, 4);
     await sql`UPDATE product_location_stock SET qty = 90 WHERE product_id = 4 AND location_id = 1`.execute(db);
     await seedSession(db, 304, 4, 90, 85, 1);
-    await expectCode(service.postStockCountSession(304, CASHIER, '2468'), 'STOCK_COUNT_APPROVER_NOT_IDENTIFIED');
-    assert.equal((await sessionState(db, 304)).status, 'draft');
-
-    // Case 5: a wrong password is still rejected as before.
     await expectCode(service.postStockCountSession(304, CASHIER, 'wrong-pass'), 'ADMIN_PASSWORD_INVALID');
     assert.equal((await sessionState(db, 304)).status, 'draft');
+    await service.postStockCountSession(304, CASHIER, '2468');
+    const pinApproved = await sessionState(db, 304);
+    assert.equal(pinApproved.status, 'posted');
+    assert.equal(pinApproved.approvedBy, null);
 
-    // Case 6: a different manager approves. Admin2 (id 3) is neither
-    // the counter (admin1, id 1) nor the poster (cashier, id 2): the
-    // session posts and approved_by is the approver's id, not the
-    // poster's.
-    await service.postStockCountSession(304, CASHIER, 'admin2-pass');
-    const approved = await sessionState(db, 304);
+    // Case 6: a different manager approves via password. Admin2 (id 3)
+    // approves the cashier's post and approved_by is 3.
+    await seedProduct(db, 6);
+    await sql`UPDATE product_location_stock SET qty = 90 WHERE product_id = 6 AND location_id = 1`.execute(db);
+    await seedSession(db, 306, 6, 90, 85, 1);
+    await service.postStockCountSession(306, CASHIER, 'admin2-pass');
+    const approved = await sessionState(db, 306);
     assert.equal(approved.status, 'posted');
     assert.equal(approved.approvedBy, 3);
-    const loc4 = await sql<{
+    const loc6 = await sql<{
       qty: string;
-    }>`SELECT qty FROM product_location_stock WHERE product_id = 4 AND location_id = 1`.execute(db);
-    assert.equal(Number(loc4.rows[0].qty), 85);
+    }>`SELECT qty FROM product_location_stock WHERE product_id = 6 AND location_id = 1`.execute(db);
+    assert.equal(Number(loc6.rows[0].qty), 85);
 
     // Case 7: a zero-variance session posts with no credential at all
     // and records no approver -- the poster is not written as one.

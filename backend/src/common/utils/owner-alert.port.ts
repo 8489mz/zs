@@ -29,7 +29,8 @@ export type OwnerAlertEventType =
   | 'van_radar'
   | 'treasury_reconciliation'
   | 'manual_cash_journal'
-  | 'owner_drawing';
+  | 'owner_drawing'
+  | 'rep_shortage_waiver';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 
@@ -105,7 +106,7 @@ export interface SaleReturnAlertInput {
 export interface CashGovernanceAlertInput {
   tenantId: string;
   accountId: string;
-  kind: 'treasury_reconciliation' | 'manual_cash_journal' | 'owner_drawing';
+  kind: 'treasury_reconciliation' | 'manual_cash_journal' | 'owner_drawing' | 'rep_shortage_waiver';
   dedupeKey: string;
   titleAr: string;
   detailsAr: string;

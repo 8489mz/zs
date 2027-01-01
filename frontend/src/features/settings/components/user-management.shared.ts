@@ -35,26 +35,36 @@ export function getAdminTemplatePermissions(vertical?: string): string[] {
 export const DEFAULT_OPERATOR_PERMS = [
   'dashboard','products','sales','kitchen','purchases','inventory','suppliers','customers','crm','accounts','accounting','returns','reports','treasury','services','hr','hrEmployees','hrAttendance','hrContracts','hrLoans','hrPayrollView','hrPayrollManage','settings','pricingCenterView','pricingCenterManage','cashDrawer','deliveryReps','canPrint','canDiscount','canEditPrice','canSellWholesale','canViewProfit','canEditInvoices','canDirectReturn','canAdjustInventory','canManageBranchStock','canManageSettings'
 ];
-/* INV-CASHIER-DEFAULT-MAXIMAL: the cashier default is maximal for
- * work speed — a new cashier gets every permission that removes a
- * supervisor gate or speeds the daily job (discount, direct return
- * without a supervisor password, price fix, wholesale price, plus
- * the read-only screens), so he never blocks waiting for a
- * supervisor; the shop owner can trim the list per user if he
- * wants less. canManageBranchStock is in: a branch-stock write
- * throws LOCATION_SCOPE_FORBIDDEN without it (cashier Baghdadi
- * could not add a product). canAdjustInventory is in: product
- * create with opening stock > 0 throws
- * INVENTORY_ADJUSTMENT_FORBIDDEN without it. Deliberately OFF:
- * accounting (full financial books), reports (a cashier seeing
- * reports mid-shift breaks the blind close), canEditInvoices
- * (posted invoices are never rewritten), canDelete (destructive),
- * and the system-admin keys (settings, canManageSettings,
- * canEditUsers, canManageUsers, canManageBackups). Reps and
- * attendance were already in the default and stay pinned by the
- * spec. Defaults apply at creation only; existing cashiers are
- * unchanged (no backfill). */
+/* INV-CASHIER-DEFAULT-SAFE: the default cashier template for every new
+ * cashier across the SaaS is least-privilege POS operational access
+ * (sell, own cash drawer shift, select customers, returns under shop
+ * PIN policy, print, self-attendance, plus KDS/services/van-rep login
+ * gated by tenant features). High-risk back-office keys (treasury,
+ * purchases, suppliers, accounts, products, inventory, price/discount
+ * overrides, direct return without PIN, inventory adjustments, HR) are
+ * deliberately OFF by default and live one click away in the
+ * `smallShop` («مشغّل محل صغير — صلاحيات شاملة») template for solo or
+ * small shops where one person runs everything. Defaults apply at user
+ * creation only; existing live cashiers are never modified. */
 export const DEFAULT_CASHIER_PERMS = [
+  'dashboard',
+  'sales',
+  'kitchen',
+  'cashDrawer',
+  'customers',
+  'returns',
+  'deliveryReps',
+  'hrAttendance',
+  'canPrint',
+  'services',
+];
+
+/* Legacy 24-key broad operational template for small shops where one
+ * trusted operator handles counter sales, purchases, products, stock
+ * adjustments, and treasury — still keeping books (`accounting`),
+ * `reports` (blind close), `canEditInvoices`, `canDelete`, and all
+ * system-admin keys strictly OFF. */
+export const SMALL_SHOP_OPERATOR_PERMS = [
   'sales', 'kitchen', 'cashDrawer', 'customers', 'suppliers', 'accounts', 'purchases', 'products', 'returns', 'deliveryReps', 'hr', 'hrAttendance', 'canPrint', 'services', 'treasury',
   'dashboard', 'inventory', 'pricingCenterView', 'canDiscount', 'canDirectReturn', 'canEditPrice', 'canSellWholesale', 'canManageBranchStock', 'canAdjustInventory',
 ];
@@ -368,7 +378,8 @@ export function getFilteredPermissionGroups(tenantFeatures?: string[] | null, ve
 }
 
 export const USER_ROLE_TEMPLATES = {
-  cashier: { label: 'كاشير (مستخدم عادي)', role: 'cashier', permissions: [...DEFAULT_CASHIER_PERMS] },
+  cashier: { label: 'كاشير نقطة بيع (قياسي وآمن)', role: 'cashier', permissions: [...DEFAULT_CASHIER_PERMS] },
+  smallShop: { label: 'مشغّل محل صغير (صلاحيات شاملة)', role: 'cashier', permissions: [...SMALL_SHOP_OPERATOR_PERMS] },
   owner: { label: 'مدير / مالك المنشأة', role: 'admin', permissions: [...DEFAULT_RETAIL_ADMIN_PERMS] },
   inventory: { label: 'مسؤول مخزون', role: 'admin', permissions: ['dashboard','products','inventory','purchases','suppliers','reports','pricingCenterView','pricingCenterManage','canPrint','canAdjustInventory','canManageBranchStock'] },
   accountant: { label: 'محاسب', role: 'admin', permissions: ['dashboard','accounts','accounting','reports','customers','suppliers','treasury','canPrint','canViewProfit'] }

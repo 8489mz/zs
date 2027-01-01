@@ -118,28 +118,35 @@ export function VehicleStockPanel({
             </div>
           )}
 
-          {ctrl.deferred && (
-            <div
-              role="alert"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                background: '#fffbeb',
-                border: '1px solid #fcd34d',
-                color: '#92400e',
-                fontSize: '12.5px',
-                fontWeight: 700,
-              }}
-            >
-              <AlertTriangleIcon size={17} color="#d97706" style={{ flexShrink: 0 }} />
-              <span>
-                يوجد جرد صباحي معلق على هذه السيارة (رحلة #{ctrl.deferred.tripId}) — يشمل الجرد التراكمي كافة الأصناف الحالية على السيارة ({ctrl.summary.totalItems} صنف). عدّ البضاعة الفعلية أولاً ثم اختر مصيرها من الشريط السفلي؛ يتعطل التحميل الإضافي لحين إنهاء الجرد.
-              </span>
-            </div>
-          )}
+          {ctrl.deferred && (() => {
+            const isOverdue = Boolean(ctrl.deferred.isOverdue);
+            const ageDays = Math.max(1, Number(ctrl.deferred.deferredAgeDays || 0));
+            const thresholdDays = Math.max(1, Number(ctrl.deferred.alertThresholdDays || 2));
+            return (
+              <div
+                role="alert"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: isOverdue ? '#fef2f2' : '#fffbeb',
+                  border: isOverdue ? '1px solid #fca5a5' : '1px solid #fcd34d',
+                  color: isOverdue ? '#991b1b' : '#92400e',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                }}
+              >
+                <AlertTriangleIcon size={17} color={isOverdue ? '#dc2626' : '#d97706'} style={{ flexShrink: 0 }} />
+                <span>
+                  {isOverdue
+                    ? `يوجد جرد صباحي معلق ومتأخر منذ ${ageDays} يوم على هذه السيارة (الحد المعتاد ${thresholdDays} يوم — رحلة #${ctrl.deferred.tripId}) — يُنصح بإنهاء الجرد اليوم لضبط العهدة. يشمل الجرد التراكمي كافة الأصناف الحالية على السيارة (${ctrl.summary.totalItems} صنف).`
+                    : `يوجد جرد صباحي معلق على هذه السيارة (رحلة #${ctrl.deferred.tripId}) — يشمل الجرد التراكمي كافة الأصناف الحالية على السيارة (${ctrl.summary.totalItems} صنف). عدّ البضاعة الفعلية أولاً ثم اختر مصيرها من الشريط السفلي؛ يتعطل التحميل الإضافي لحين إنهاء الجرد.`}
+                </span>
+              </div>
+            );
+          })()}
 
           {ctrl.deferred && ctrl.mode === 'return' && ctrl.summary.uncountedItems > 0 && (
             <div
