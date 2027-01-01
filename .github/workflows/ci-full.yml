@@ -98,11 +98,18 @@ concurrency:
   # change detection then re-tests that commit's changes in the next run
   # instead of dropping them. (Deploy is separate: deploy-oracle.yml
   # keeps cancel-in-progress: false.)
-  # Literal prefix, never ${{ github.workflow }}: inside a reusable
-  # workflow github.workflow is the CALLER's name (Deploy to Oracle
-  # SaaS Server), so the old expression would group this workflow with
-  # Documentation integrity and the deploy run itself.
-  group: ci-full-${{ github.ref }}
+  # Caller-scoped group (2027-01-01, APK publish gate): inside a
+  # reusable workflow github.workflow is the CALLER's name, and two
+  # callers now gate on this check for the same main push — deploy
+  # (Deploy to Oracle SaaS Server) and the van APK publish (Build Van
+  # Rep Android APK). A single shared group would let one caller's
+  # run supersede the other's still-pending check and silently skip
+  # its deploy/publish job. Scoping by caller keeps each caller's
+  # main runs serialising FIFO among themselves (the Core Pack 1
+  # Axis 4 property above) while the two gates never cancel or
+  # supersede each other. Standalone PR/dispatch runs group under
+  # this workflow's own name, ci-full.
+  group: ci-full-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
