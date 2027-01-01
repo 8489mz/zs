@@ -378,23 +378,21 @@ async function main(): Promise<void> {
     const limiterInstance3 = new InMemoryRateLimitService(plainDb, prodConfig);
     assert.equal((await limiterInstance3.hit(rlKey, 3, 600)).allowed, true, 'reset clears persisted PG bucket');
 
-    // 12a. Real runtime solo-admin check: single active admin only.
+    // 12a. Solo-admin override (INV-SECOND-MANAGER-PASSWORD-REMOVED):
+    // any admin/super_admin may act alone with a logged override whether
+    // 1 admin or multiple active admins exist; non-admins are always refused.
     const soleAdminAuth = { userId: 1, role: 'admin', tenantId: 't1', accountId: 'a1' } as never;
     const cashierAuth = { userId: 3, role: 'cashier', tenantId: 't1', accountId: 'a1' } as never;
-    assert.equal(await isSoloAdminOverride(assertDb, 't1', soleAdminAuth), true, 'sole active admin allowed');
+    assert.equal(await isSoloAdminOverride(assertDb, 't1', soleAdminAuth), true, 'admin allowed');
     assert.equal(await isSoloAdminOverride(assertDb, 't1', cashierAuth), false, 'non-admin refused');
-    // Inactive second admin + other-tenant admin do not block the sole admin.
     await pg.query(
       `INSERT INTO users (id, tenant_id, account_id, username, role, is_active)
-       VALUES (2, 't1', 'a1', 'admin2', 'admin', false), (9, 't2', 'a2', 'other', 'admin', true)`,
+       VALUES (2, 't1', 'a1', 'admin2', 'admin', true), (9, 't2', 'a2', 'other', 'admin', true)`,
     );
-    assert.equal(await isSoloAdminOverride(assertDb, 't1', soleAdminAuth), true, 'inactive/other-tenant ignored');
-    // Activating a second admin in the same tenant MUST block solo override.
-    await pg.query(`UPDATE users SET is_active = true WHERE id = 2`);
     assert.equal(
       await isSoloAdminOverride(assertDb, 't1', soleAdminAuth),
-      false,
-      'solo override MUST be refused when another active admin exists in the tenant',
+      true,
+      'admin override stays allowed even when another active admin exists in the tenant',
     );
     const approvalWf = read('backend/src/modules/approvals/approval-workflow.service.ts');
     assert.ok(approvalWf.includes("from '../../common/utils/manager-approval'"));

@@ -296,16 +296,13 @@ export async function hasOtherActiveAdmin(queryable: DbOrTx, tenantId: string, u
 }
 
 /**
- * Solo-admin maker-checker override: true ONLY when the actor is an
- * admin/super_admin AND no other active admin/super_admin exists in
- * the tenant (`hasOtherActiveAdmin` === false). A single-admin tenant
- * can still complete operations with a logged override instead of
- * deadlocking, while multi-admin tenants enforce separation of duties
- * (maker != checker). A non-admin actor is never a solo override.
+ * INV-SECOND-MANAGER-PASSWORD-REMOVED: true whenever the actor is an
+ * admin/super_admin — no second-manager approval or password is ever
+ * required, regardless of whether the tenant has 1 active admin or
+ * multiple active admins. An admin may act alone with a logged
+ * override instead of deadlocking live store operations. A non-admin
+ * actor is never a solo override.
  */
-export async function isSoloAdminOverride(queryable: DbOrTx, tenantId: string, auth: AuthContext): Promise<boolean> {
-  if (auth.role !== 'admin' && auth.role !== 'super_admin') return false;
-  const actorUserId = Number(auth.userId || 0);
-  if (!Number.isFinite(actorUserId) || actorUserId <= 0) return false;
-  return !(await hasOtherActiveAdmin(queryable, tenantId, actorUserId));
+export async function isSoloAdminOverride(_queryable: DbOrTx, _tenantId: string, auth: AuthContext): Promise<boolean> {
+  return auth.role === 'admin' || auth.role === 'super_admin';
 }

@@ -29,10 +29,24 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { InventoryTransferActionDialog } from './InventoryWorkspaceDialogs';
 import { inventoryApi } from '@/shared/api/inventory.api';
+import { useAuthStore } from '@/stores/auth-store';
+import type { AuthUser } from '@/types/auth';
 import type { StockTransfer } from '@/types/domain';
 
 const mockHttp = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 vi.mock('@/lib/http', () => ({ http: mockHttp }));
+
+function makeUser(role: 'admin' | 'cashier'): AuthUser {
+  return {
+    id: role === 'admin' ? '1' : '2',
+    username: role === 'admin' ? 'admin1' : 'clerk1',
+    role,
+    permissions: [],
+    displayName: role === 'admin' ? 'Admin' : 'Clerk',
+    branchIds: ['1'],
+    defaultBranchId: '1',
+  };
+}
 
 function makeTransfer(id: string, docNo: string, qty: number): StockTransfer {
   return {
@@ -46,7 +60,8 @@ function makeTransfer(id: string, docNo: string, qty: number): StockTransfer {
   };
 }
 
-function renderDialog(transfers: StockTransfer[], onConfirm = vi.fn()) {
+function renderDialog(transfers: StockTransfer[], onConfirm = vi.fn(), role: 'admin' | 'cashier' = 'cashier') {
+  useAuthStore.setState({ user: makeUser(role) });
   render(
     <InventoryTransferActionDialog
       action={{ action: 'receive', transfers }}
@@ -59,31 +74,48 @@ function renderDialog(transfers: StockTransfer[], onConfirm = vi.fn()) {
 }
 
 describe('short transfer receipt variance reason and approval', () => {
-  it('blocks a short receipt without a reason and approval, and sends a valid reason plus the approver password', () => {
-    const onConfirm = renderDialog([makeTransfer('7', 'TR-260104-0007', 10)]);
+  it('allows an admin receiver to confirm a shortfall with written reason only (no second-manager password)', () => {
+    const onConfirm = renderDialog([makeTransfer('7', 'TR-260104-0007', 10)], vi.fn(), 'admin');
     const qtyInput = screen.getByLabelText(/الكمية المستلمة/);
     fireEvent.change(qtyInput, { target: { value: '8' } });
 
+    expect(screen.queryByLabelText(/رمز المدير/)).toBeNull();
     const reasonInput = screen.getByLabelText(/سبب فرق الكمية/);
-    const approverInput = screen.getByLabelText(/كلمة مرور المعتمد/);
-    // No reason, no approver password: confirm is blocked.
     fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
     expect(onConfirm).toHaveBeenCalledTimes(0);
 
-    // A short reason (under 8 characters) is blocked even with a password.
-    fireEvent.change(reasonInput, { target: { value: 'ناقص' } });
-    fireEvent.change(approverInput, { target: { value: 'approver-password' } });
-    fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
-    expect(onConfirm).toHaveBeenCalledTimes(0);
-
-    // A valid reason plus the approver password confirms.
     fireEvent.change(reasonInput, { target: { value: 'نقصت وحدتان أثناء النقل' } });
     fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith(
       { '7': [{ itemId: 71, receivedQty: 8 }] },
       { '7': 'نقصت وحدتان أثناء النقل' },
-      { '7': 'approver-password' },
+      {},
+    );
+  });
+
+  it('requires a reason and manager PIN/password for a non-admin receiver on shortfall', () => {
+    const onConfirm = renderDialog([makeTransfer('7', 'TR-260104-0007', 10)], vi.fn(), 'cashier');
+    const qtyInput = screen.getByLabelText(/الكمية المستلمة/);
+    fireEvent.change(qtyInput, { target: { value: '8' } });
+
+    const reasonInput = screen.getByLabelText(/سبب فرق الكمية/);
+    const approverInput = screen.getByLabelText(/رمز المدير/);
+    fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(0);
+
+    fireEvent.change(reasonInput, { target: { value: 'ناقص' } });
+    fireEvent.change(approverInput, { target: { value: '2468' } });
+    fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(0);
+
+    fireEvent.change(reasonInput, { target: { value: 'نقصت وحدتان أثناء النقل' } });
+    fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith(
+      { '7': [{ itemId: 71, receivedQty: 8 }] },
+      { '7': 'نقصت وحدتان أثناء النقل' },
+      { '7': '2468' },
     );
   });
 
@@ -108,13 +140,13 @@ describe('short transfer receipt variance reason and approval', () => {
     fireEvent.change(qtyInputs[0], { target: { value: '8' } });
     expect(screen.getAllByLabelText(/سبب فرق الكمية/)).toHaveLength(1);
     fireEvent.change(screen.getByLabelText(/سبب فرق الكمية/), { target: { value: 'كسرت ثلاث وحدات في الطريق' } });
-    fireEvent.change(screen.getByLabelText(/كلمة مرور المعتمد/), { target: { value: 'approver-password' } });
+    fireEvent.change(screen.getByLabelText(/رمز المدير/), { target: { value: '2468' } });
     fireEvent.click(screen.getByRole('button', { name: /تأكيد الاستلام/ }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith(
       { '7': [{ itemId: 71, receivedQty: 8 }], '8': [{ itemId: 81, receivedQty: 5 }] },
       { '7': 'كسرت ثلاث وحدات في الطريق' },
-      { '7': 'approver-password' },
+      { '7': '2468' },
     );
   });
 
@@ -122,7 +154,7 @@ describe('short transfer receipt variance reason and approval', () => {
     await inventoryApi.receiveStockTransfer('7', undefined, {
       items: [{ itemId: 71, receivedQty: 8 }],
       varianceReason: 'نقصت وحدتان أثناء النقل',
-      approvalSecret: 'approver-password',
+      approvalSecret: '2468',
     });
     expect(mockHttp).toHaveBeenCalledTimes(1);
     const [path, init] = mockHttp.mock.calls[0] as [string, { body: string }];
@@ -130,7 +162,7 @@ describe('short transfer receipt variance reason and approval', () => {
     expect(JSON.parse(init.body)).toEqual({
       items: [{ itemId: 71, receivedQty: 8 }],
       varianceReason: 'نقصت وحدتان أثناء النقل',
-      approvalSecret: 'approver-password',
+      approvalSecret: '2468',
     });
   });
 });

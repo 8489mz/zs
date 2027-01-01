@@ -458,31 +458,24 @@ export class InventoryTransferService {
         const received = receivedByItemId.get(Number(item.id)) ?? 0;
         return { item, dispatched, received, shortfall: Number((dispatched - received).toFixed(3)) };
       });
-      // INV-TRANSFER-RECEIPT-SHORTAGE-APPROVAL: a shortfall is a real
-      // write-off, never an automatic one. Any receipt whose planned
-      // shortfall exceeds 0.0001 needs BOTH a written variance reason
-      // (at least 8 characters) AND approval by a different user than
-      // the receiver, verified here before any write through the one
-      // shared authorizeManagerSecret. The approval credential must
-      // resolve to an admin user id different from the receiver: a
-      // shared manager PIN identifies no approver, so it cannot
-      // satisfy segregation of duties. Full receipts are unchanged.
-      // INV-SOLO-ADMIN-TRANSFER-SHORTAGE-OVERRIDE: a solo admin/super_admin receiver may accept alone with no secret — see ARCHITECTURE_INVARIANTS.md.
+      // INV-TRANSFER-RECEIPT-SHORTAGE-APPROVAL + INV-SECOND-MANAGER-PASSWORD-REMOVED:
+      // Any shortfall > 0.0001 requires a written variance reason (>= 8 chars).
+      // An admin/super_admin receiver accepts directly with a logged override
+      // (no second-manager password regardless of admin count). A non-admin
+      // receiver presents the shared manager PIN or any active admin password.
       const varianceReason = String(receiptPayload?.varianceReason || '').trim();
       const hasShortfall = receiptPlan.some((row) => row.shortfall > 0.0001);
       let soloOverride = false;
       if (hasShortfall) {
         if (varianceReason.length < 8) {
-          throw new AppError('A transfer shortfall needs a written variance reason of at least 8 characters', 'TRANSFER_SHORTAGE_REASON_REQUIRED', 400);
+          throw new AppError('تسجيل فاقد في استلام التحويل يتطلب سبباً مكتوباً لا يقل عن 8 أحرف', 'TRANSFER_SHORTAGE_REASON_REQUIRED', 400);
         }
         const approvalSecret = String(receiptPayload?.approvalSecret || '').trim();
         if (!approvalSecret) {
           soloOverride = await isSoloAdminOverride(trx, scope.tenantId, auth);
-          if (!soloOverride) throw new AppError('A transfer shortfall needs approval by a different user than the receiver', 'TRANSFER_SHORTAGE_APPROVAL_REQUIRED', 400);
+          if (!soloOverride) throw new AppError('تسجيل فاقد في الاستلام لغير المدير يتطلب رمز المدير (PIN) أو كلمة مرور مدير', 'TRANSFER_SHORTAGE_APPROVAL_REQUIRED', 400);
         } else {
-          const approval = await authorizeManagerSecret(trx, auth, approvalSecret);
-          if (approval.mode !== 'account' || !approval.authorizedById) throw new AppError('A transfer shortfall must be approved with the password of a different admin user; the shared manager PIN does not identify who approved', 'TRANSFER_SHORTAGE_APPROVAL_REQUIRED', 400);
-          if (Number(approval.authorizedById) === Number(auth.userId)) throw new AppError('The receiver cannot approve their own transfer shortfall', 'TRANSFER_SHORTAGE_SELF_APPROVAL', 403);
+          await authorizeManagerSecret(trx, auth, approvalSecret);
         }
       }
 

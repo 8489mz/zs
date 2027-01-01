@@ -92,13 +92,25 @@ async function deviceApprovalAndDrift(): Promise<void> {
     INSERT INTO settings VALUES ('t1', 'managerPin', '"2468"');
   `);
   try {
+    // Default (setting unset): cashier self-registration succeeds and logs an audit row.
+    const defaultSelfReg = await registerPosOfflineDevice(db, CASHIER, 'TERM-DEFAULT');
+    assert.ok(defaultSelfReg.deviceToken.length >= 32, 'default allows cashier offline self-registration');
+    const regAudits = await sql<{ n: string }>`
+      SELECT COUNT(*) AS n FROM audit_logs WHERE event_code = 'POS_OFFLINE_DEVICE_REGISTERED'
+    `.execute(db);
+    assert.equal(Number(regAudits.rows[0].n), 1, 'self-registration writes an audit row');
+
+    // Explicit tenant opt-out ('false'): supervisor PIN/password required for non-admins.
+    await sql`INSERT INTO settings VALUES ('t1', 'posOfflineDeviceSelfRegistrationEnabled', 'false')`.execute(db);
     await assert.rejects(
       registerPosOfflineDevice(db, CASHIER, 'TERM-9'),
       (e: any) => e.code === 'OFFLINE_DEVICE_APPROVAL_REQUIRED',
-      'cashier self-registration without supervisor secret is refused',
+      'when explicitly disabled, cashier self-registration without supervisor secret is refused',
     );
-    const none = await sql<{ n: string }>`SELECT COUNT(*) AS n FROM pos_offline_devices`.execute(db);
-    assert.equal(Number(none.rows[0].n), 0, 'refused registration mints no device row');
+    const noneTerm9 = await sql<{ n: string }>`
+      SELECT COUNT(*) AS n FROM pos_offline_devices WHERE terminal_code = 'TERM-9'
+    `.execute(db);
+    assert.equal(Number(noneTerm9.rows[0].n), 0, 'refused registration mints no device row');
 
     await assert.rejects(
       registerPosOfflineDevice(db, CASHIER, 'TERM-9', '0000'),
@@ -111,10 +123,6 @@ async function deviceApprovalAndDrift(): Promise<void> {
 
     const adminDirect = await registerPosOfflineDevice(db, ADMIN, 'TERM-1');
     assert.ok(adminDirect.deviceToken.length >= 32, 'admin supervisor registers directly');
-
-    await sql`INSERT INTO settings VALUES ('t1', 'posOfflineDeviceSelfRegistrationEnabled', 'true')`.execute(db);
-    const selfReg = await registerPosOfflineDevice(db, CASHIER, 'TERM-2');
-    assert.ok(selfReg.deviceToken.length >= 32, 'explicit tenant setting opens self-registration');
   } finally {
     await db.destroy();
   }

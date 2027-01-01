@@ -68,24 +68,14 @@ function normalizeInstallmentTransferReference(paymentChannel: string, rawRefere
 }
 
 /*
- * INV-REP-NONCASH-EVIDENCE-GATE (PD1), same bar as the van card
- * gate (F2) and the general-receipt gate: a non-cash installment
- * receipt debits bank 1120, so it must carry a real transfer
- * reference of at least 3 characters. Cash is untouched.
- * postCustomerPayment re-checks the stored reference itself, so
- * any future caller reaching the posting without evidence is
- * refused before any Dr 1120 is posted.
+ * INV-REP-NONCASH-EVIDENCE-GATE (owner decision — aligned with van sales
+ * 2026-12-24): transfer reference is OPTIONAL on non-cash installment
+ * receipts. A provided reference is trimmed and stored via
+ * normalizeInstallmentTransferReference (<= 100 chars); omitting it never
+ * blocks recording or posting the installment to bank 1120.
  */
-function assertInstallmentTransferReference(paymentChannel: string, reference: unknown): void {
-  if (!paymentChannel || paymentChannel === 'cash') return;
-  const trimmed = String(reference || '').trim();
-  if (trimmed.length < 3) {
-    throw new AppError(
-      `Non-cash installment payment requires a transfer reference of at least 3 characters; a note alone is not evidence (channel: ${paymentChannel})`,
-      'NONCASH_RECEIPT_REFERENCE_REQUIRED',
-      400,
-    );
-  }
+function assertInstallmentTransferReference(_paymentChannel: string, _reference: unknown): void {
+  // Reference is optional; length cap is enforced by normalizeInstallmentTransferReference.
 }
 
 @Injectable()

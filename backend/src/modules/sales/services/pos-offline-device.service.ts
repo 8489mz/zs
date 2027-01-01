@@ -16,17 +16,12 @@ import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
  * token (the old proof dies); revoking kills it without deleting
  * the audit row.
  *
- * INV-POS-OFFLINE-DEVICE-APPROVAL: issuing that proof is itself
- * gated. A non-admin seller may not self-register a terminal (the
- * old rule let any sales user mint an offline claim for any
- * terminal code they invented): registration needs a supervisor
- * secret (the shared manager PIN / admin password check) or the
- * tenant's explicit posOfflineDeviceSelfRegistrationEnabled
- * setting. The tenant admin is the supervisor and registers
- * directly. A cashier already holding the stored token on the
- * fixed approved terminal never calls register in daily work, so
- * the daily sale is never blocked; approval is asked once, while
- * online, when the proof is first issued or rotated.
+ * INV-POS-OFFLINE-DEVICE-APPROVAL: issuing the offline terminal proof
+ * defaults to self-registration enabled (so a shop cashier never gets
+ * surprised when internet drops before an admin manually registers the
+ * PC), with an audit log trail for every non-admin registration. Strict
+ * tenants that explicitly set `posOfflineDeviceSelfRegistrationEnabled`
+ * to `false` still enforce supervisor PIN / manager password approval.
  */
 
 export const OFFLINE_DEVICE_SELF_REGISTRATION_SETTING = 'posOfflineDeviceSelfRegistrationEnabled';
@@ -39,7 +34,7 @@ async function tenantAllowsOfflineDeviceSelfRegistration(db: DbOrTx, tenantId: s
     .where('key', '=', OFFLINE_DEVICE_SELF_REGISTRATION_SETTING)
     .executeTakeFirst()
     .catch(() => undefined);
-  if (!row) return false;
+  if (!row) return true;
   let value: unknown = row.value;
   if (typeof value === 'string') {
     try {
@@ -48,7 +43,7 @@ async function tenantAllowsOfflineDeviceSelfRegistration(db: DbOrTx, tenantId: s
       value = row.value;
     }
   }
-  return value === true || value === 'true' || value === 1 || value === '1';
+  return !(value === false || value === 'false' || value === 0 || value === '0');
 }
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
@@ -102,6 +97,25 @@ export async function registerPosOfflineDevice(
           last_seen_at = now(),
           updated_at = now()
   `.execute(db);
+  if (!isSupervisor) {
+    try {
+      await db
+        .insertInto('audit_logs')
+        .values({
+          action: 'تسجيل جهاز نقطة بيع للأوفلاين',
+          details: `سجّل المستخدم ${String(auth.username || userId)} جهاز نقطة البيع (${code}) لوضع البيع دون اتصال`,
+          event_code: 'POS_OFFLINE_DEVICE_REGISTERED',
+          target_tenant_id: null,
+          created_by: userId,
+          impersonated_by: auth.impersonatedBy ?? null,
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+        })
+        .execute();
+    } catch {
+      // Best-effort audit: never block device proof issuance when audit_logs is absent in minimal harnesses.
+    }
+  }
   return { terminalCode: code, deviceToken };
 }
 

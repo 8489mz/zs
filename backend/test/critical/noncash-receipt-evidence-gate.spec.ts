@@ -209,44 +209,45 @@ async function main(): Promise<void> {
   assert.doesNotThrow(() => assertNonCashTransferReference('cash', undefined));
   assert.doesNotThrow(() => assertNonCashTransferReference(undefined, undefined));
   assert.doesNotThrow(() => assertNonCashTransferReference('instapay', 'TRX-987654'));
-  assert.throws(() => assertNonCashTransferReference('instapay', undefined), {
-    code: 'NONCASH_RECEIPT_REFERENCE_REQUIRED',
-  });
-  assert.throws(() => assertNonCashTransferReference('bank', 'ab'), { code: 'NONCASH_RECEIPT_REFERENCE_REQUIRED' });
+  assert.doesNotThrow(() => assertNonCashTransferReference('instapay', undefined));
+  assert.doesNotThrow(() => assertNonCashTransferReference('bank', 'ab'));
   console.log('  transfer reference helper checks passed');
 
-  // 1. InstaPay receipt without a reference is refused with nothing posted.
+  // 1. InstaPay receipt without a reference succeeds (optional reference) and posts Dr 1120.
   {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
       const anyDb = db as any;
       const { write } = buildServices(db);
-      await assert.rejects(
-        () =>
-          write.createCustomerPayment(
-            { customerId: 1, amount: 150, paymentChannel: 'instapay', instapayAddress: 'sara@instapay' } as any,
-            ADMIN,
-          ),
-        (err: any) =>
-          err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED' && String(err.message || '').includes('transfer reference'),
+      const result = await write.createCustomerPayment(
+        { customerId: 1, amount: 150, paymentChannel: 'instapay', instapayAddress: 'sara@instapay' } as any,
+        ADMIN,
       );
-      assert.equal(await countRows(db, 'customer_payments'), 0);
-      assert.equal(await countRows(db, 'journal_entries'), 0);
-      assert.equal(await countRows(db, 'customer_ledger'), 0);
+      assert.equal((result as any).ok, true);
+      const row = await anyDb
+        .selectFrom('customer_payments')
+        .select(['payment_channel', 'transfer_reference', 'amount'])
+        .executeTakeFirstOrThrow();
+      assert.equal(row.payment_channel, 'instapay');
+      assert.equal(row.transfer_reference, null);
+      assert.equal(Number(row.amount), 150);
       const customer = await anyDb
         .selectFrom('customers')
         .select('balance')
         .where('id', '=', 1)
         .executeTakeFirstOrThrow();
-      assert.equal(Number(customer.balance), 500);
+      assert.equal(Number(customer.balance), 350);
+      const lines = await anyDb.selectFrom('journal_entry_lines').select(['account_id', 'debit', 'credit']).execute();
+      const debit = lines.find((l: any) => Number(l.debit) > 0);
+      assert.equal(Number(debit.account_id), 1120);
     } finally {
       await db.destroy();
     }
-    console.log('  instapay receipt without a reference is refused with nothing posted passed');
+    console.log('  instapay receipt without a reference succeeds and posts Dr 1120 passed');
   }
 
-  // 2. Bank/card receipt without a reference is refused even with a note.
+  // 2. Bank/card receipt without a reference succeeds and posts Dr 1120.
   {
     const { pg, db } = await makeDb();
     try {
@@ -254,27 +255,24 @@ async function main(): Promise<void> {
       const anyDb = db as any;
       const { write } = buildServices(db);
       for (const channel of ['bank', 'card'] as const) {
-        await assert.rejects(
-          () =>
-            write.createCustomerPayment(
-              { customerId: 1, amount: 100, paymentChannel: channel, note: 'paid by transfer, see WhatsApp' } as any,
-              ADMIN,
-            ),
-          (err: any) => err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED',
+        const res = await write.createCustomerPayment(
+          { customerId: 1, amount: 100, paymentChannel: channel, note: 'paid by transfer, see WhatsApp' } as any,
+          ADMIN,
         );
+        assert.equal((res as any).ok, true);
       }
-      assert.equal(await countRows(db, 'customer_payments'), 0);
-      assert.equal(await countRows(db, 'journal_entries'), 0);
+      assert.equal(await countRows(db, 'customer_payments'), 2);
+      assert.equal(await countRows(db, 'journal_entries'), 2);
       const customer = await anyDb
         .selectFrom('customers')
         .select('balance')
         .where('id', '=', 1)
         .executeTakeFirstOrThrow();
-      assert.equal(Number(customer.balance), 500);
+      assert.equal(Number(customer.balance), 300);
     } finally {
       await db.destroy();
     }
-    console.log('  bank/card receipt without a reference is refused even with a note passed');
+    console.log('  bank/card receipt without a reference succeeds and posts Dr 1120 passed');
   }
 
   // 3. Cash receipt without a reference succeeds and posts Dr 1110.
@@ -362,7 +360,7 @@ async function main(): Promise<void> {
     console.log('  non-cash receipt with a reference stores it and posts Dr 1120 passed');
   }
 
-  // 5. postCustomerPayment itself refuses a seeded non-cash row with no reference.
+  // 5. postCustomerPayment posts a seeded non-cash row without a reference to Dr 1120.
   {
     const { pg, db } = await makeDb();
     try {
@@ -382,16 +380,13 @@ async function main(): Promise<void> {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
-      await assert.rejects(
-        () => posting.postCustomerPayment(db, Number(inserted.id), ADMIN),
-        (err: any) =>
-          String(err.message || '').includes('transfer reference') && String(err.message || '').includes('1120'),
-      );
-      assert.equal(await countRows(db, 'journal_entries'), 0);
+      const posted = await posting.postCustomerPayment(db, Number(inserted.id), ADMIN);
+      assert.equal(posted.posted, true);
+      assert.equal(await countRows(db, 'journal_entries'), 1);
     } finally {
       await db.destroy();
     }
-    console.log('  postCustomerPayment refuses a seeded non-cash row without a reference passed');
+    console.log('  postCustomerPayment posts a seeded non-cash row without a reference passed');
   }
 
   console.log('non-cash receipt evidence gate checks passed');

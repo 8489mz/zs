@@ -187,7 +187,12 @@ export class OwnerAlertReportQueriesService {
     });
   }
 
-  async morningBrief(tenantId: string, timeZone: string, dateKey: string, now: Date = new Date()): Promise<MorningBriefData> {
+  async morningBrief(
+    tenantId: string,
+    timeZone: string,
+    dateKey: string,
+    now: Date = new Date(),
+  ): Promise<MorningBriefData> {
     const todayStart = tenantDayStartInstant(dateKey, timeZone);
     const yStart = tenantDayStartInstant(addDaysToDateKey(dateKey, -1), timeZone);
     const in2 = addDaysToDateKey(dateKey, 2);
@@ -260,7 +265,11 @@ export class OwnerAlertReportQueriesService {
     trx: Kysely<Database>,
     tenantId: string,
     now: Date,
-  ): Promise<{ count: number; thresholdDays: number; reps: Array<{ repName: string; ageDays: number; tripId: number }> }> {
+  ): Promise<{
+    count: number;
+    thresholdDays: number;
+    reps: Array<{ repName: string; ageDays: number; tripId: number }>;
+  }> {
     const empty = { count: 0, thresholdDays: 2, reps: [] };
     const hasColRes = await sql<{ exists: boolean }>`
       SELECT EXISTS (
@@ -281,8 +290,7 @@ export class OwnerAlertReportQueriesService {
       .execute(trx)
       .catch(() => ({ rows: [] as Array<{ value: string | null }> }));
     const parsedDays = Number(settingRow.rows[0]?.value);
-    const thresholdDays =
-      Number.isFinite(parsedDays) && parsedDays >= 1 ? Math.min(30, Math.floor(parsedDays)) : 2;
+    const thresholdDays = Number.isFinite(parsedDays) && parsedDays >= 1 ? Math.min(30, Math.floor(parsedDays)) : 2;
     const cutoff = new Date(now.getTime() - thresholdDays * 86_400_000);
 
     const rowsRes = await sql<{ trip_id: number; rep_name: string; deferred_at: Date | string }>`
@@ -306,7 +314,9 @@ export class OwnerAlertReportQueriesService {
     const reps = rowsRes.rows
       .map((r) => {
         const ms = new Date(r.deferred_at).getTime();
-        const ageDays = Number.isFinite(ms) ? Math.max(thresholdDays, Math.floor((nowMs - ms) / 86_400_000)) : thresholdDays;
+        const ageDays = Number.isFinite(ms)
+          ? Math.max(thresholdDays, Math.floor((nowMs - ms) / 86_400_000))
+          : thresholdDays;
         return {
           tripId: Number(r.trip_id),
           repName: String(r.rep_name || ''),

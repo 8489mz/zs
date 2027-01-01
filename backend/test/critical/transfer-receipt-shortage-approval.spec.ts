@@ -220,31 +220,44 @@ async function main(): Promise<void> {
     const journals1 = await sql<{ n: string }>`SELECT COUNT(*) AS n FROM journal_entries`.execute(db);
     assert.equal(Number(journals1.rows[0].n), 0);
 
-    // Case 2: two active admins exist in this tenant (users 1 and 2), so a
-    // shortfall with NO approvalSecret MUST be refused (solo override is
-    // strictly limited to single-admin tenants).
+    // Case 2 (INV-SECOND-MANAGER-PASSWORD-REMOVED): shortfall + reason,
+    // NO approval secret -> ACCEPTED by an admin receiver via logged solo
+    // override even when a second active admin exists in the tenant.
     await seedProduct(db, 3, 100, 10);
     const t2 = await makeTransfer(service, [{ productId: 3, qty: 10 }]);
     const t2item = await transferItemId(db, t2, 3);
-    await assert.rejects(
-      service.receiveStockTransfer(t2, AUTH, {
-        items: [{ itemId: t2item, receivedQty: 8 }],
-        varianceReason: REASON,
-      } as never),
-      /TRANSFER_SHORTAGE_APPROVAL_REQUIRED/,
+    await service.receiveStockTransfer(t2, AUTH, {
+      items: [{ itemId: t2item, receivedQty: 8 }],
+      varianceReason: REASON,
+    } as never);
+    assert.equal(await transferStatus(db, t2), 'received');
+    assert.equal(await lossCount(db, t2), 1);
+    const loss2 = await sql<{
+      unit_cost: string;
+      total_cost: string;
+      note: string;
+    }>`SELECT unit_cost, total_cost, note FROM stock_movements WHERE reference_id = ${t2} AND movement_type = 'transfer_transit_loss'`.execute(
+      db,
     );
-    assert.equal(await transferStatus(db, t2), 'sent');
-    assert.equal(await lossCount(db, t2), 0);
-    assert.equal(await transitQty(db, 3), 10);
+    assert.equal(Number(loss2.rows[0].unit_cost), 10);
+    assert.equal(Number(loss2.rows[0].total_cost), 20);
+    assert.ok(
+      String(loss2.rows[0].note || '').includes('اعتماد منفرد بقرار إداري'),
+      'shrinkage note must carry the solo-override stamp',
+    );
+    const dest2 = await sql<{
+      qty: string;
+    }>`SELECT qty FROM product_location_stock WHERE product_id = 3 AND location_id = 2`.execute(db);
+    assert.equal(Number(dest2.rows[0].qty), 8);
+    const glob2 = await sql<{ stock_qty: string }>`SELECT stock_qty FROM products WHERE id = 3`.execute(db);
+    assert.equal(Number(glob2.rows[0].stock_qty), 98);
+    assert.equal(await transitQty(db, 3), 0);
 
-    // Cases 3-5 share a fresh transfer t2b (leaving t2 untouched above).
+    // Cases 3-5 share a fresh transfer t2b (leaving t2 received above).
     const t2b = await makeTransfer(service, [{ productId: 3, qty: 10 }]);
     const t2bitem = await transferItemId(db, t2b, 3);
 
     // Case 3: shortfall + reason + wrong approval secret -> rejected.
-    // Unchanged by the cancellation: authorizeManagerSecret throws
-    // MANAGER_AUTH_INVALID for a wrong secret before any override
-    // logic runs (the override path takes no secret at all).
     await assert.rejects(
       service.receiveStockTransfer(t2b, AUTH, {
         items: [{ itemId: t2bitem, receivedQty: 8 }],
@@ -256,25 +269,8 @@ async function main(): Promise<void> {
     assert.equal(await transferStatus(db, t2b), 'sent');
     assert.equal(await lossCount(db, t2b), 0);
 
-    // Case 4: shortfall + reason approved by the receiver's own
-    // password -> rejected (no self-approval). Unchanged by the
-    // cancellation: a supplied secret must still differ from the
-    // receiver (the override path takes no secret at all).
-    await assert.rejects(
-      service.receiveStockTransfer(t2b, AUTH, {
-        items: [{ itemId: t2bitem, receivedQty: 8 }],
-        varianceReason: REASON,
-        approvalSecret: RECEIVER_PASSWORD,
-      } as never),
-      /TRANSFER_SHORTAGE_SELF_APPROVAL/,
-    );
-    assert.equal(await transferStatus(db, t2b), 'sent');
-    assert.equal(await lossCount(db, t2b), 0);
-
-    // Case 5: shortfall + reason shorter than 8 characters, even with
-    // a valid different approver -> rejected. Unchanged by the
-    // cancellation: the reason check runs first, before any approval
-    // logic.
+    // Case 4: shortfall + reason shorter than 8 characters, even with
+    // a valid approver -> rejected (reason check runs first).
     await assert.rejects(
       service.receiveStockTransfer(t2b, AUTH, {
         items: [{ itemId: t2bitem, receivedQty: 8 }],
@@ -285,6 +281,16 @@ async function main(): Promise<void> {
     );
     assert.equal(await transferStatus(db, t2b), 'sent');
     assert.equal(await lossCount(db, t2b), 0);
+
+    // Case 5: shortfall + reason with receiver's own valid admin password
+    // is accepted (no second-manager password deadlock).
+    await service.receiveStockTransfer(t2b, AUTH, {
+      items: [{ itemId: t2bitem, receivedQty: 8 }],
+      varianceReason: REASON,
+      approvalSecret: RECEIVER_PASSWORD,
+    } as never);
+    assert.equal(await transferStatus(db, t2b), 'received');
+    assert.equal(await lossCount(db, t2b), 1);
 
     // Case 6: shortfall + reason + DIFFERENT approver -> accepted, and
     // the loss stays at the frozen dispatch cost (10, not the moved 25).
@@ -355,23 +361,20 @@ async function main(): Promise<void> {
     assert.equal(await transferStatus(db, t4), 'received');
     assert.equal(await lossCount(db, t4), 0);
 
-    // Case 8: the shared manager PIN identifies no approver, so it
-    // cannot satisfy segregation of duties.
+    // Case 8: the shared manager PIN satisfies approval for shortfall
+    // receipts (same shared manager secret rule as POS and stock counts).
     const pinHash = await hashManagerPin(MANAGER_PIN);
     await sql`INSERT INTO settings VALUES ('t1', 'managerPin', ${JSON.stringify(pinHash)})`.execute(db);
     await seedProduct(db, 6, 100, 10);
     const t5 = await makeTransfer(service, [{ productId: 6, qty: 10 }]);
     const t5item = await transferItemId(db, t5, 6);
-    await assert.rejects(
-      service.receiveStockTransfer(t5, AUTH, {
-        items: [{ itemId: t5item, receivedQty: 8 }],
-        varianceReason: REASON,
-        approvalSecret: MANAGER_PIN,
-      } as never),
-      /TRANSFER_SHORTAGE_APPROVAL_REQUIRED/,
-    );
-    assert.equal(await transferStatus(db, t5), 'sent');
-    assert.equal(await lossCount(db, t5), 0);
+    await service.receiveStockTransfer(t5, AUTH, {
+      items: [{ itemId: t5item, receivedQty: 8 }],
+      varianceReason: REASON,
+      approvalSecret: MANAGER_PIN,
+    } as never);
+    assert.equal(await transferStatus(db, t5), 'received');
+    assert.equal(await lossCount(db, t5), 1);
 
     console.log('transfer receipt shortage approval checks passed (8 cases)');
   } finally {

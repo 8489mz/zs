@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { toast } from '@/shared/components/system-alert';
+import { useAuthStore } from '@/stores/auth-store';
 import type { StockCountSession, StockTransfer } from '@/types/domain';
 
 type ReceiptLine = {
@@ -93,11 +94,14 @@ export function InventoryTransferActionDialog({
   onConfirm: (receipts?: ReceiptRows, varianceReasons?: TransferVarianceReasons, approvalSecrets?: TransferApprovalSecrets) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
+  const currentUser = useAuthStore((s) => s.user);
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
   const [receiptDraft, setReceiptDraft] = useState<Record<string, ReceiptDraft>>({});
   const [varianceReasonDraft, setVarianceReasonDraft] = useState<TransferVarianceReasons>({});
   useEffect(() => { setReceiptDraft({}); setVarianceReasonDraft({}); }, [action]);
   const transferCount = action?.transfers.length || 0;
   const firstTransfer = action?.transfers[0] || null;
+  const hasShortfall = action?.action === 'receive' && (action?.transfers || []).some((transfer) => transferHasShortfall(transfer, receiptDraft));
   const title = action?.action === 'receive' ? 'تأكيد استلام التحويل' : action?.action === 'cancel' ? 'تأكيد إلغاء التحويل' : '';
   const description = action
     ? action.action === 'receive'
@@ -163,10 +167,10 @@ export function InventoryTransferActionDialog({
       confirmVariant={action?.action === 'receive' ? 'success' : 'danger'}
       isBusy={isBusy}
       onCancel={onCancel}
-      managerPinRequired={action?.action === 'receive' && (action?.transfers || []).some((transfer) => transferHasShortfall(transfer, receiptDraft))}
-      managerPinLabel="كلمة مرور المعتمد"
-      managerPinHint="الفاقد يحتاج اعتماد مدير آخر غير المستلم — أدخل كلمة مرور حساب مدير آخر (الرمز المشترك لا يكفي)."
-      managerPinPlaceholder="كلمة مرور المدير المعتمد"
+      managerPinRequired={!isAdmin && hasShortfall}
+      managerPinLabel="رمز المدير (PIN) أو كلمة مروره"
+      managerPinHint="تسجيل فاقد في الاستلام لغير المدير يتطلب رمز المدير (PIN) أو كلمة مرور حساب مدير."
+      managerPinPlaceholder="رمز المدير (PIN) أو كلمة المرور"
       managerPinInputType="password"
       onConfirm={({ managerPin }) => {
         if (!action) return;
@@ -174,11 +178,6 @@ export function InventoryTransferActionDialog({
         try {
           const rows = receiptRowsFromDraft(action.transfers, receiptDraft);
           const reasons = varianceReasonsFromDraft(action.transfers, receiptDraft, varianceReasonDraft);
-          // INV-TRANSFER-RECEIPT-SHORTAGE-APPROVAL: a shortfall needs
-          // a reason of at least 8 characters AND a different
-          // approver's password; the backend rejects otherwise, so
-          // stop here with a specific message instead of failing
-          // after the request.
           const shortTransfers = action.transfers.filter((transfer) => transferHasShortfall(transfer, receiptDraft));
           for (const transfer of shortTransfers) {
             const reason = (reasons[String(transfer.id)] || '').trim();
@@ -188,11 +187,13 @@ export function InventoryTransferActionDialog({
             }
           }
           const approvalSecrets: TransferApprovalSecrets = {};
-          if (shortTransfers.length) {
+          if (shortTransfers.length && !isAdmin) {
             if (!managerPin.trim()) {
-              toast.error('الفاقد يحتاج كلمة مرور معتمد آخر غير المستلم');
+              toast.error('تسجيل فاقد في الاستلام لغير المدير يتطلب رمز المدير (PIN) أو كلمة مروره');
               return;
             }
+            for (const transfer of shortTransfers) approvalSecrets[String(transfer.id)] = managerPin.trim();
+          } else if (shortTransfers.length && managerPin.trim()) {
             for (const transfer of shortTransfers) approvalSecrets[String(transfer.id)] = managerPin.trim();
           }
           return onConfirm(rows, reasons, approvalSecrets);
@@ -216,13 +217,8 @@ export function InventoryPostSessionDialog({
   onConfirm: (context: { managerPin?: string }) => void;
 }) {
   const { t } = useTranslation();
-  // Manager approval is required whenever a selected session posts a
-  // variance or a serial/batch trace, whoever posts it: since
-  // INV-STOCK-COUNT-DUAL-APPROVAL the backend has no admin bypass,
-  // so hiding the field for admins left them with no place to type
-  // the credential and the post failed 403. A zero-variance session
-  // posts without any approval credential (backend enforces the same
-  // rule).
+  const currentUser = useAuthStore((s) => s.user);
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
   const hasVariance = sessions.some((session) => session.items.some((item) =>
     Math.abs(Number(item.varianceQty || 0)) >= 0.001 ||
     (Array.isArray(item.countedSerials) && item.countedSerials.length > 0) ||
@@ -236,10 +232,10 @@ export function InventoryPostSessionDialog({
       description={sessions.length ? (sessions.length === 1 ? <>{t('inventory.inventory_workspace_dialogs.s13', "سيتم اعتماد الجلسة")} <strong>{sessions[0].docNo || sessions[0].id}</strong> {t('inventory.inventory_workspace_dialogs.s14', "وتسجيل فروقاتها على المخزون بشكل نهائي.")}</> : <>{t('inventory.inventory_workspace_dialogs.s15', "سيتم اعتماد")} <strong>{sessions.length}</strong> {t('inventory.inventory_workspace_dialogs.s16', "جلسات جرد محددة وتسجيل فروقاتها على المخزون بشكل نهائي.")}</>) : ''}
       confirmLabel={t('inventory.inventory_workspace_dialogs.s17', "اعتماد الجلسة")}
       confirmVariant="primary"
-      managerPinRequired={hasVariance}
-      managerPinLabel="كلمة مرور المدير المعتمد"
-      managerPinHint="اعتماد فروقات الجرد يتطلب كلمة مرور مدير — كلمة مرورك أنت أو كلمة مرور مدير آخر. الرمز المشترك لا يكفي."
-      managerPinPlaceholder="كلمة مرور المدير المعتمد"
+      managerPinRequired={!isAdmin && hasVariance}
+      managerPinLabel="رمز المدير (PIN) أو كلمة مروره"
+      managerPinHint="اعتماد فروقات الجرد لغير المدير يتطلب رمز المدير (PIN) أو كلمة مرور حساب مدير."
+      managerPinPlaceholder="رمز المدير (PIN) أو كلمة المرور"
       managerPinInputType="password"
       isBusy={isBusy}
       onCancel={onCancel}

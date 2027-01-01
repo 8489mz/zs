@@ -846,9 +846,8 @@ async function main(): Promise<void> {
 
   // Part C1: the cashier's own password does NOT approve a count
   // variance — the cashier is not a manager user.
-  // Part C2: the shared manager PIN cannot approve either.
-  // Part C3: a different manager's password still approves and is
-  // recorded as approved_by.
+  // Part C2: a manager password approves and records approved_by.
+  // Part C3: the shared manager PIN also approves a non-admin count post.
   {
     const { pg, db } = await makeCountDb();
     try {
@@ -856,15 +855,15 @@ async function main(): Promise<void> {
       await seedCountSession(db, 301, 1, 1);
       await expectCode(service.postStockCountSession(301, COUNT_CASHIER, CASHIER_PASSWORD), 'ADMIN_PASSWORD_INVALID');
       assert.equal((await countSessionState(db, 301)).status, 'draft', 'session stays draft');
-      await expectCode(
-        service.postStockCountSession(301, COUNT_CASHIER, '2468'),
-        'STOCK_COUNT_APPROVER_NOT_IDENTIFIED',
-      );
-      assert.equal((await countSessionState(db, 301)).status, 'draft', 'session stays draft');
       await service.postStockCountSession(301, COUNT_CASHIER, 'admin2-pass');
       const approved = await countSessionState(db, 301);
       assert.equal(approved.status, 'posted', 'session posts with a manager approval');
       assert.equal(approved.approvedBy, 3, 'approved_by is the approving manager, not the poster');
+      await seedCountSession(db, 302, 1, 1);
+      await service.postStockCountSession(302, COUNT_CASHIER, '2468');
+      const pinApproved = await countSessionState(db, 302);
+      assert.equal(pinApproved.status, 'posted', 'session posts with the shared manager PIN');
+      assert.equal(pinApproved.approvedBy, null, 'PIN approval leaves approved_by null honestly');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();

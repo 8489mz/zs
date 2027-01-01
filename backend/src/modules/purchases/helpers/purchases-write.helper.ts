@@ -312,23 +312,14 @@ export function normalizeTransferReference(paymentChannel: unknown, rawReference
 }
 
 /*
- * INV-REP-NONCASH-EVIDENCE-GATE (PD1): a non-cash general receipt
- * debits bank 1120, so it must carry a real transfer reference of at
- * least 3 characters — the same bar as the van card gate (F2). Cash
- * receipts (including an omitted channel, which defaults to cash)
- * are untouched. The note is deliberately NOT consulted: a free-text
- * note alone is not evidence.
+ * INV-REP-NONCASH-EVIDENCE-GATE (owner decision — aligned with van sales
+ * 2026-12-24): transfer reference is OPTIONAL for non-cash customer
+ * receipts (bank / card / wallet / instapay). When provided, it is trimmed
+ * and stored via normalizeTransferReference (capped at 100 chars); when
+ * omitted, the receipt still posts cleanly to bank 1120 without blocking.
  */
-export function assertNonCashTransferReference(paymentChannel: unknown, reference: unknown): void {
-  if (!paymentChannel || paymentChannel === 'cash') return;
-  const trimmed = String(reference || '').trim();
-  if (trimmed.length < 3) {
-    throw new AppError(
-      `Non-cash customer receipt requires a transfer reference of at least 3 characters; a note alone is not evidence (channel: ${String(paymentChannel)})`,
-      'NONCASH_RECEIPT_REFERENCE_REQUIRED',
-      400,
-    );
-  }
+export function assertNonCashTransferReference(_paymentChannel: unknown, _reference: unknown): void {
+  // Reference is optional; length validation runs in normalizeTransferReference.
 }
 
 export function normalizePositiveAmount(
