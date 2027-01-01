@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 import { Kysely } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { KYSELY_DB } from '../../database/database.constants';
@@ -231,6 +232,7 @@ export class VanSalesService {
     vanRoutesService?: VanRoutesService,
     vanFraudRadarService?: VanFraudRadarService,
     @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {
     // Partial radar stubs (spec harnesses) are completed once here so
     // every downstream consumer (field sales, collections, returns,
@@ -318,17 +320,7 @@ export class VanSalesService {
     }
     return this.tripLifecycle;
   }
-  // Lazy accessor (sales-write S2 pattern), LAZY-ONLY by design: the
-  // ctor must NOT call getRepFinancialLedgerService() — an eager bind
-  // would freeze the REAL verifySupervisorPin before specs can mock
-  // it. The waiver gate (assertRepWaiverApproval) verifies a
-  // supervisor PIN above the threshold, and specs mock
-  // verifySupervisorPin on the instance AFTER construction. The
-  // accessor binds on first delegate call, after any mock is
-  // assigned, so Object.create specs (no ctor) and new-constructed
-  // specs (mock after ctor) both work. Named
-  // getRepFinancialLedgerService() because getRepFinancialLedger()
-  // itself is a delegate method name on this class.
+  // Lazy accessor: keeps verifySupervisorPin mockable after construction.
   private getRepFinancialLedgerService(): VanRepFinancialLedgerService {
     if (!this.repFinancialLedger) {
       this.repFinancialLedger = new VanRepFinancialLedgerService({
@@ -337,6 +329,7 @@ export class VanSalesService {
         accountingPosting: this.accountingPosting,
         verifySupervisorPin: this.verifySupervisorPin.bind(this),
         cashDrawerService: this.cashDrawerService,
+        ownerAlerts: this.ownerAlerts,
       });
     }
     return this.repFinancialLedger;

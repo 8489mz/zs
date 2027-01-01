@@ -145,6 +145,8 @@ export class OwnerAlertReportQueriesService {
           `.execute(trx)
         : { rows: [] as Row[] };
 
+      const overdueDeferredVanCounts = await this.queryOverdueDeferredVanCounts(trx, tenantId, now);
+
       const byChannel = new Map<string, number>();
       for (const row of tender.rows) byChannel.set(String(row.channel), num(row.amount));
       const s = sales.rows[0] || {};
@@ -180,11 +182,12 @@ export class OwnerAlertReportQueriesService {
         transfersTodayCount: num(transfersAgg.rows[0]?.today_count),
         transfersTodayTotalQty: num(transfersAgg.rows[0]?.today_qty),
         overdueInTransitCount: num(transfersAgg.rows[0]?.overdue_in_transit),
+        overdueDeferredVanCounts,
       };
     });
   }
 
-  async morningBrief(tenantId: string, timeZone: string, dateKey: string): Promise<MorningBriefData> {
+  async morningBrief(tenantId: string, timeZone: string, dateKey: string, now: Date = new Date()): Promise<MorningBriefData> {
     const todayStart = tenantDayStartInstant(dateKey, timeZone);
     const yStart = tenantDayStartInstant(addDaysToDateKey(dateKey, -1), timeZone);
     const in2 = addDaysToDateKey(dateKey, 2);
@@ -232,6 +235,7 @@ export class OwnerAlertReportQueriesService {
         LIMIT 10
       `.execute(trx);
 
+      const overdueDeferredVanCounts = await this.queryOverdueDeferredVanCounts(trx, tenantId, now);
       const sup = suppliers.rows[0] || {};
       return {
         dateKey,
@@ -247,8 +251,75 @@ export class OwnerAlertReportQueriesService {
           totalCount: num(outCount.rows[0]?.n),
           names: outNames.rows.map((r) => String(r.name || '')),
         },
+        overdueDeferredVanCounts,
       };
     });
+  }
+
+  private async queryOverdueDeferredVanCounts(
+    trx: Kysely<Database>,
+    tenantId: string,
+    now: Date,
+  ): Promise<{ count: number; thresholdDays: number; reps: Array<{ repName: string; ageDays: number; tripId: number }> }> {
+    const empty = { count: 0, thresholdDays: 2, reps: [] };
+    const hasColRes = await sql<{ exists: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'van_sales_trips'
+          AND column_name = 'stock_count_deferred_at'
+      ) AS exists
+    `
+      .execute(trx)
+      .catch(() => ({ rows: [{ exists: false }] }));
+    if (hasColRes.rows[0]?.exists !== true) return empty;
+
+    const settingRow = await sql<{ value: string | null }>`
+      SELECT value FROM settings
+      WHERE tenant_id = ${tenantId} AND key = 'van_deferred_count_alert_days'
+      LIMIT 1
+    `
+      .execute(trx)
+      .catch(() => ({ rows: [] as Array<{ value: string | null }> }));
+    const parsedDays = Number(settingRow.rows[0]?.value);
+    const thresholdDays =
+      Number.isFinite(parsedDays) && parsedDays >= 1 ? Math.min(30, Math.floor(parsedDays)) : 2;
+    const cutoff = new Date(now.getTime() - thresholdDays * 86_400_000);
+
+    const rowsRes = await sql<{ trip_id: number; rep_name: string; deferred_at: Date | string }>`
+      SELECT DISTINCT ON (t.rep_id)
+        t.id AS trip_id,
+        COALESCE(dr.name, CONCAT('مندوب #', t.rep_id)) AS rep_name,
+        t.stock_count_deferred_at AS deferred_at
+      FROM van_sales_trips t
+      LEFT JOIN delivery_representatives dr
+        ON dr.id = t.rep_id AND dr.tenant_id = t.tenant_id
+      WHERE t.tenant_id = ${tenantId}
+        AND t.stock_count_deferred_at IS NOT NULL
+        AND t.stock_count_resolved_at IS NULL
+        AND t.stock_count_deferred_at <= ${cutoff}
+      ORDER BY t.rep_id, t.stock_count_deferred_at ASC
+    `
+      .execute(trx)
+      .catch(() => ({ rows: [] as Array<{ trip_id: number; rep_name: string; deferred_at: Date | string }> }));
+
+    const nowMs = now.getTime();
+    const reps = rowsRes.rows
+      .map((r) => {
+        const ms = new Date(r.deferred_at).getTime();
+        const ageDays = Number.isFinite(ms) ? Math.max(thresholdDays, Math.floor((nowMs - ms) / 86_400_000)) : thresholdDays;
+        return {
+          tripId: Number(r.trip_id),
+          repName: String(r.rep_name || ''),
+          ageDays,
+        };
+      })
+      .sort((a, b) => b.ageDays - a.ageDays || a.tripId - b.tripId);
+
+    return {
+      count: reps.length,
+      thresholdDays,
+      reps: reps.slice(0, 10),
+    };
   }
 
   async weeklyPulse(tenantId: string, timeZone: string, toDateKey: string, now: Date): Promise<WeeklyPulseData> {

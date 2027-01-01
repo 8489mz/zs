@@ -480,6 +480,9 @@ export interface VanVehicleStockRecord {
   pendingDeferredCount: {
     tripId: number;
     deferredAt: string | null;
+    deferredAgeDays?: number;
+    isOverdue?: boolean;
+    alertThresholdDays?: number;
     sourceWarehouseId: number | null;
     items: { productId: number; productName: string; expectedQty: number }[];
   } | null;

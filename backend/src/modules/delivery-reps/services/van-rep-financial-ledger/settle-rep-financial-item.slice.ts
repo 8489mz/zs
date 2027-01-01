@@ -81,12 +81,14 @@ export class SettleRepFinancialItemSlice {
   private readonly db: Kysely<Database>;
   private readonly audit: AuditService;
   private readonly accountingPosting: AccountingPostingService;
+  private readonly ownerAlerts: VanRepFinancialLedgerDeps['ownerAlerts'];
   private readonly bound: SettleRepFinancialItemBoundDeps;
 
   constructor(deps: VanRepFinancialLedgerDeps, bound: SettleRepFinancialItemBoundDeps) {
     this.db = deps.db;
     this.audit = deps.audit;
     this.accountingPosting = deps.accountingPosting;
+    this.ownerAlerts = deps.ownerAlerts;
     this.bound = bound;
   }
 
@@ -441,6 +443,44 @@ export class SettleRepFinancialItemSlice {
               authContext,
               { eventCode: 'REP_WAIVER_SHARED_PIN_TRIP' },
             );
+          }
+          if (this.ownerAlerts) {
+            const repRow = item.rep_id
+              ? await trxAny
+                  .selectFrom('delivery_representatives')
+                  .select(['name'])
+                  .where('id', '=', Number(item.rep_id))
+                  .where('tenant_id', '=', tenantId)
+                  .executeTakeFirst()
+                  .catch(() => null)
+              : null;
+            const repLabel = repRow?.name ? String(repRow.name) : `مندوب #${item.rep_id || '-'}`;
+            const entryLabel =
+              waiverEntryType === 'cash_shortage'
+                ? 'عجز نقدي'
+                : waiverEntryType === 'stock_shortage'
+                  ? 'عجز مخزني'
+                  : waiverEntryType === 'expense_reimbursement_due'
+                    ? 'مستحق مصروفات'
+                    : 'بند مالي';
+            const govFlags: string[] = [];
+            if (waiverGate.soloOverrideUsed) govFlags.push('اعتماد منفرد للمالك');
+            if (waiverGate.settledWithSharedPin) govFlags.push('تصفية أصلية برمز مشترك');
+            await this.ownerAlerts.enqueueCashGovernanceAlert(trx, {
+              tenantId,
+              accountId,
+              kind: 'rep_shortage_waiver',
+              dedupeKey: `rep_shortage_waiver:${id}`,
+              titleAr: `إعفاء ${entryLabel} لمندوب فان`,
+              detailsAr:
+                `المندوب: ${repLabel}` +
+                (item.trip_id ? ` | رحلة #${item.trip_id}` : '') +
+                ` | السبب: ${waiverReason}` +
+                (govFlags.length ? ` (${govFlags.join(' — ')})` : ''),
+              amount: waiverGate.waiverAmount,
+              actorName: authContext.username || `user-${actorUserId ?? 0}`,
+              severity: waiverGate.soloOverrideUsed || waiverGate.waiverAmount >= 500 ? 'critical' : 'warning',
+            });
           }
           return {
             ok: true,

@@ -310,7 +310,7 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
     }
 
     if (kind === 'morning_brief') {
-      const data = await this.reportQueries.morningBrief(tenantId, bundle.timeZone, dateKey);
+      const data = await this.reportQueries.morningBrief(tenantId, bundle.timeZone, dateKey, now);
       const html = formatMorningBrief(data, formatCtx);
       return this.enqueueScheduled(tenantId, accountId, recipients, 'morning_brief', 'info', dedupeBase, html, {
         dateKey,

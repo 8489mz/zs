@@ -76,6 +76,18 @@ export interface CreditSuppliersData {
   suppliersOverdueTotal: number;
 }
 
+export interface OverdueDeferredVanCountItem {
+  repName: string;
+  ageDays: number;
+  tripId: number;
+}
+
+export interface OverdueDeferredVanCountsSummary {
+  count: number;
+  thresholdDays: number;
+  reps: OverdueDeferredVanCountItem[];
+}
+
 export interface DailyDigestData {
   dateKey: string;
   netSales: number;
@@ -95,6 +107,7 @@ export interface DailyDigestData {
   transfersTodayCount?: number;
   transfersTodayTotalQty?: number;
   overdueInTransitCount?: number;
+  overdueDeferredVanCounts?: OverdueDeferredVanCountsSummary;
 }
 
 export interface MorningBriefData {
@@ -104,6 +117,7 @@ export interface MorningBriefData {
   suppliersOverdue: { count: number; total: number };
   overdueCustomers: { count: number; total: number; top: CreditCustomerRow[] };
   outOfStockYesterday: { totalCount: number; names: string[] };
+  overdueDeferredVanCounts?: OverdueDeferredVanCountsSummary;
 }
 
 export interface WeeklyPulseData {

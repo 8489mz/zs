@@ -205,6 +205,8 @@ export function UserManagementEditorPanel({
   statusMessage,
   onDraftChange,
   onApplyRolePermissions,
+  onApplyTemplate,
+  activeTemplate,
   onToggleBranch,
   onTogglePermission,
   onReset,
@@ -229,6 +231,8 @@ export function UserManagementEditorPanel({
   statusMessage: string;
   onDraftChange: (updater: (current: ManagedUserRecord) => ManagedUserRecord) => void;
   onApplyRolePermissions: (role: 'super_admin' | 'admin' | 'cashier') => void;
+  onApplyTemplate?: (templateKey: keyof typeof USER_ROLE_TEMPLATES) => void;
+  activeTemplate?: string | null;
   onToggleBranch: (branchId: string) => void;
   onTogglePermission: (permission: string) => void;
   onReset: () => void;
@@ -239,6 +243,9 @@ export function UserManagementEditorPanel({
   setupStepKey?: SetupStepKey | null;
 }) {
   const { t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
+  const vertical = resolveCurrentVertical(tenant);
+  const isRetailLike = vertical !== 'maritime' && vertical !== 'contracting';
   const showInlineValidationError = Boolean(statusMessage) && !isPending && !isSuccess && !isError;
   const feedbackError = isError ? error : (showInlineValidationError ? statusMessage : null);
 
@@ -271,6 +278,43 @@ export function UserManagementEditorPanel({
       ) : null}
 
       {!SINGLE_STORE_MODE ? <UserManagementBranchAccess branches={branches} selectedBranchIds={draft.branchIds} onToggleBranch={onToggleBranch} /> : null}
+      {!setupMode && isRetailLike && draft.role === 'cashier' && onApplyTemplate ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            padding: '6px 10px',
+            borderRadius: '8px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+          }}
+        >
+          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
+            قالب صلاحيات الكاشير السريع:
+          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <Button
+              type="button"
+              variant={activeTemplate === 'cashier' ? 'primary' : 'secondary'}
+              style={{ height: '26px', padding: '0 10px', fontSize: '0.74rem', fontWeight: 600 }}
+              onClick={() => onApplyTemplate('cashier')}
+            >
+              كاشير قياسي (آمن)
+            </Button>
+            <Button
+              type="button"
+              variant={activeTemplate === 'smallShop' ? 'primary' : 'secondary'}
+              style={{ height: '26px', padding: '0 10px', fontSize: '0.74rem', fontWeight: 600 }}
+              onClick={() => onApplyTemplate('smallShop')}
+            >
+              مشغّل محل صغير (صلاحيات شاملة)
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <UserManagementPermissionGroups permissions={draft.permissions} role={draft.role} onTogglePermission={onTogglePermission} />
 
       <MutationFeedback

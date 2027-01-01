@@ -600,17 +600,19 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   }
 
   async enqueueCashGovernanceAlert(trx: OwnerAlertDbHandle, input: CashGovernanceAlertInput): Promise<void> {
+    const prefKeys: readonly OwnerAlertPrefKey[] =
+      input.kind === 'rep_shortage_waiver' ? ['van_radar', 'shift_shortage'] : ['shift_shortage'];
     if (
       !isCloudSaasOwnerAlertsRuntime() ||
       !this.settingsCache.mightBeActive(input.tenantId) ||
-      this.nobodyWantsAny(input.tenantId, [['shift_shortage']])
+      this.nobodyWantsAny(input.tenantId, [prefKeys])
     ) {
       return;
     }
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
       if (!bundle) return;
-      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['shift_shortage']);
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, prefKeys);
       if (recipients.length === 0) return;
       const escapeHtml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const digits = input.moneyDigits ?? 2;

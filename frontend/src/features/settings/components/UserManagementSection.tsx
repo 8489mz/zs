@@ -433,6 +433,8 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
                     statusMessage={statusMessage}
                     onDraftChange={(updater) => setDraft((current) => updater(current))}
                     onApplyRolePermissions={applyDefaultPermissions}
+                    onApplyTemplate={applyTemplate}
+                    activeTemplate={activeTemplate}
                     onToggleBranch={toggleBranch}
                     onTogglePermission={togglePermission}
                     onReset={resetSelectedDraft}
@@ -511,6 +513,8 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
               statusMessage={statusMessage}
               onDraftChange={(updater) => setDraft((current) => updater(current))}
               onApplyRolePermissions={applyDefaultPermissions}
+              onApplyTemplate={applyTemplate}
+              activeTemplate={activeTemplate}
               onToggleBranch={toggleBranch}
               onTogglePermission={togglePermission}
               onReset={resetSelectedDraft}

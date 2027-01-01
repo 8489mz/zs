@@ -15,6 +15,15 @@ function getVehicleStatusBadge(v: VanVehicleStockRecord): {
   border: string;
 } {
   if (v.pendingDeferredCount) {
+    if (v.pendingDeferredCount.isOverdue) {
+      const ageDays = Math.max(1, Number(v.pendingDeferredCount.deferredAgeDays || 2));
+      return {
+        label: `جرد معلق · متأخر ${ageDays} يوم`,
+        bg: '#fee2e2',
+        color: '#b91c1c',
+        border: '#fca5a5',
+      };
+    }
     return {
       label: 'جرد معلق',
       bg: '#fef3c7',

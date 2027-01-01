@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { settingsApi, type ManagedUserRecord, type PlanLimitInfo } from '@/features/settings/api/settings.api';
-import { blankUserDraft, getPermissionLabel, normalizeUserRecord, splitPermissionsByActorGrant } from '@/features/settings/components/user-management.shared';
+import { blankUserDraft, getPermissionLabel, normalizeUserRecord, splitPermissionsByActorGrant, USER_ROLE_TEMPLATES } from '@/features/settings/components/user-management.shared';
 import {
   applyRolePermissions,
   buildTemplateDraft,
@@ -189,7 +189,7 @@ export function useUserManagementController({
     }
   }, [selectedUserKey, branches]);
 
-  function applyTemplate(templateKey: 'cashier' | 'owner' | 'inventory' | 'accountant') {
+  function applyTemplate(templateKey: keyof typeof USER_ROLE_TEMPLATES) {
     const template = buildTemplateDraft(draft, templateKey, vertical);
     const split = splitPermissionsByActorGrant(template.nextDraft.permissions, actorPermissions);
     setDraft({ ...template.nextDraft, permissions: split.granted });

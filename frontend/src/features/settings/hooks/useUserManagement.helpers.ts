@@ -8,7 +8,10 @@ export function applyRolePermissions(role: 'super_admin' | 'admin' | 'cashier', 
 }
 
 export function buildTemplateDraft(current: ManagedUserRecord, templateKey: keyof typeof USER_ROLE_TEMPLATES, vertical?: string) {
-  const templates = getUserRoleTemplates(vertical);
+  const templates = getUserRoleTemplates(vertical) as Record<
+    string,
+    { label: string; role: 'admin' | 'cashier'; permissions: readonly string[] }
+  >;
   const template = templates[templateKey] || USER_ROLE_TEMPLATES[templateKey];
   return {
     nextDraft: { ...current, role: template.role, permissions: [...template.permissions], mustChangePassword: current.mustChangePassword ?? true },
