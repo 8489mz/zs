@@ -1,5 +1,37 @@
 name: Build Van Rep Android APK
 
+# INV-VAN-APK-PUBLISH-GATE (2027-01-01, owner order): the live download
+# URL is production. A push to main touching frontend/android/** used
+# to build a DEBUG-signed APK in a single job with no `needs` and
+# publish it straight to /var/www/zsystems/downloads/ — racing (and
+# able to beat or ignore) ci-full + Documentation integrity on the
+# same SHA, with a fixed versionCode so Android could not even see
+# the new file as an update. Now, mirroring deploy-oracle.yml:
+#   1. ci-full + Documentation integrity run first as reusable
+#      workflows (workflow_call) in this same run on this exact SHA;
+#      the publish job `needs` both plus the build job and requires
+#      both successes and a substantive ci-full proof on main.
+#   2. Only a release build signed with the VAN_REP_* keystore
+#      secrets may publish. Missing signing secrets fail the build
+#      loudly, naming every missing secret, BEFORE anything is
+#      built or published — the previously published APK and the
+#      installed apps keep working untouched. A manual debug build
+#      is an artifact for testing only and never publishes.
+#   3. Emergency exit, same shape as deploy: a manual dispatch with
+#      publish_directly=true + a recorded publish_reason on main
+#      skips the checks (never the signing requirement).
+#   4. versionCode is 1000 + github.run_number (monotonic per
+#      workflow, always above the last fixed value 3), so every
+#      published APK is a real Android update over the previous one.
+#   5. Whole runs serialise per ref (workflow concurrency,
+#      cancel-in-progress: false) so a newer push can never cancel
+#      a run mid-publish and an older run can never publish after a
+#      newer one (which would overwrite the live APK with a lower
+#      versionCode). Unlike deploy-oracle.yml — where a newer SHA's
+#      checks must not queue behind an older deploy and only the
+#      deploy job serialises — here publish order must match run
+#      order because versionCode derives from run_number.
+
 on:
   push:
     branches: [main]
@@ -12,25 +44,86 @@ on:
         required: false
         default: 'https://app.zsystemai.com'
       build_type:
-        description: 'APK variant (debug works immediately; release requires keystore secrets)'
+        description: 'release = signed, publishable (requires VAN_REP_* keystore secrets); debug = test artifact only, never published to the live URL'
         required: false
-        default: 'debug'
+        default: 'release'
         type: choice
         options:
-          - debug
           - release
+          - debug
+      publish_directly:
+        description: 'Emergency only: skip ci-full + Documentation and publish the signed release immediately (signing is never skipped)'
+        type: boolean
+        required: false
+        default: false
+      publish_reason:
+        description: 'Reason for a direct publish (required when publish_directly is true)'
+        type: string
+        required: false
+        default: ''
 
+# Serialise whole runs per ref, never cancel one in flight: a
+# cancel could land mid-publish (mid-upload to the live downloads
+# dir), and parallel runs could publish out of order. A queued
+# older run superseded by a newer push simply never publishes.
 concurrency:
   group: build-van-rep-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
+  ci-full:
+    name: ci-full
+    # Skipped only for an explicit emergency direct dispatch, or a
+    # manual debug artifact build (which never publishes, so there
+    # is nothing to gate). The publish job then runs through its
+    # always() direct branch and validates main + a recorded reason.
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish_directly || inputs.build_type == 'debug')) }}
+    uses: ./.github/workflows/ci-full.yml
+    permissions:
+      contents: read
+      actions: read
+
+  documentation:
+    name: Documentation integrity
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish_directly || inputs.build_type == 'debug')) }}
+    uses: ./.github/workflows/documentation-integrity.yml
+    permissions:
+      contents: read
+
   build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      # Fail closed BEFORE building: a release build without the
+      # full signing secret set must never fall back to a debug or
+      # unsigned APK on the live URL. Names only, never values.
+      - name: Require release signing secrets
+        if: ${{ (inputs.build_type || 'release') == 'release' }}
+        env:
+          VAN_REP_KEYSTORE_BASE64: ${{ secrets.VAN_REP_KEYSTORE_BASE64 }}
+          VAN_REP_KEYSTORE_PASSWORD: ${{ secrets.VAN_REP_KEYSTORE_PASSWORD }}
+          VAN_REP_KEY_ALIAS: ${{ secrets.VAN_REP_KEY_ALIAS }}
+          VAN_REP_KEY_PASSWORD: ${{ secrets.VAN_REP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in VAN_REP_KEYSTORE_BASE64 VAN_REP_KEYSTORE_PASSWORD VAN_REP_KEY_ALIAS VAN_REP_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Refusing to build/publish the van rep APK: release signing secret(s) missing:$missing. Configure them in GitHub repo secrets (Settings > Secrets and variables > Actions). The previously published APK stays live and installed apps keep working; a manual build_type=debug run still produces a test artifact (never published)."
+            exit 1
+          fi
+          echo "Release signing secrets present (names checked only)."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -65,16 +158,14 @@ jobs:
             fi
           fi
 
-      - name: Decode optional release keystore
-        if: inputs.build_type == 'release'
+      - name: Decode release keystore
+        if: ${{ (inputs.build_type || 'release') == 'release' }}
         env:
           KEYSTORE_B64: ${{ secrets.VAN_REP_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "VAN_REP_KEYSTORE_BASE64 secret is missing for release build. Use build_type=debug or configure signing secrets."
-            exit 1
-          fi
+          set -euo pipefail
           echo "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/vanrep-release.jks"
+          test -s "${RUNNER_TEMP}/vanrep-release.jks"
           echo "VAN_REP_KEYSTORE_PATH=${RUNNER_TEMP}/vanrep-release.jks" >> "$GITHUB_ENV"
 
       - name: Make Gradle wrapper executable
@@ -88,15 +179,21 @@ jobs:
           VAN_REP_KEY_ALIAS: ${{ secrets.VAN_REP_KEY_ALIAS }}
           VAN_REP_KEY_PASSWORD: ${{ secrets.VAN_REP_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           BASE_URL="${{ inputs.base_url }}"
           if [ -z "$BASE_URL" ]; then BASE_URL="https://app.zsystemai.com"; fi
           BUILD_TYPE="${{ inputs.build_type }}"
-          if [ -z "$BUILD_TYPE" ]; then BUILD_TYPE="debug"; fi
+          if [ -z "$BUILD_TYPE" ]; then BUILD_TYPE="release"; fi
+          # Monotonic versionCode: run_number only grows for this
+          # workflow, and the 1000 offset stays above the old fixed
+          # versionCode 3, so Android always sees a newer update.
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "Building $BUILD_TYPE APK versionCode=$VERSION_CODE sha=$GITHUB_SHA"
           if [ "$BUILD_TYPE" = "release" ]; then
-            ./gradlew assembleVanRepRelease -PVAN_REP_BASE_URL="$BASE_URL" --no-daemon
+            ./gradlew assembleVanRepRelease -PVAN_REP_BASE_URL="$BASE_URL" -PVAN_REP_VERSION_CODE="$VERSION_CODE" --no-daemon
             APK_SRC="app/build/outputs/apk/vanRep/release/app-vanRep-release.apk"
           else
-            ./gradlew assembleVanRepDebug -PVAN_REP_BASE_URL="$BASE_URL" --no-daemon
+            ./gradlew assembleVanRepDebug -PVAN_REP_BASE_URL="$BASE_URL" -PVAN_REP_VERSION_CODE="$VERSION_CODE" --no-daemon
             APK_SRC="app/build/outputs/apk/vanRep/debug/app-vanRep-debug.apk"
           fi
           mkdir -p ../../release/mobile
@@ -109,13 +206,94 @@ jobs:
       - name: Upload Van Rep APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zsystems-van-rep-apk-${{ inputs.build_type || 'debug' }}
+          name: zsystems-van-rep-apk-${{ inputs.build_type || 'release' }}
           path: ${{ env.APK_OUT }}
           if-no-files-found: error
           retention-days: 30
 
-      # INV-VAN-APK-DOWNLOAD-BANNER: publish the built APK to the
-      # stable public URL https://app.zsystemai.com/downloads/zsystems-van-rep.apk
+      - name: Debug build is artifact-only
+        if: ${{ inputs.build_type == 'debug' }}
+        run: |
+          echo "::warning::Debug APK built as a test artifact only. It was NOT published to https://app.zsystemai.com/downloads/zsystems-van-rep.apk — only a signed release build that passes the publish gate reaches the live URL."
+          {
+            echo "## Debug APK (artifact only, not published)"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- The live download URL still serves the previously published signed release."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Loud, never silent: a manual signed release dispatched from
+      # a non-main ref builds an artifact but publish-apk is
+      # main-only, so say so in the run instead of quietly skipping.
+      - name: Release build not published (non-main ref)
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_type || 'release') == 'release' && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::warning::Signed release APK built as an artifact only. It was NOT published to https://app.zsystemai.com/downloads/zsystems-van-rep.apk because publishing is main-only and this run is on $GITHUB_REF. Dispatch from main to publish."
+          {
+            echo "## Signed release APK (artifact only, not published)"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Ref: $GITHUB_REF"
+            echo "- Not published: publishing is main-only. The live download URL still serves the previously published signed release."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-apk:
+    name: Publish signed APK to stable server download URL
+    needs: [ci-full, documentation, build-apk]
+    # Normal path (push to main, or gated manual release dispatch):
+    # publish only when the build succeeded AND both checks succeeded
+    # in this run on this exact SHA AND ci-full was substantive (a
+    # summary job actually ran — an empty path-skipped success never
+    # publishes). Emergency path: publish_directly dispatch skips the
+    # checks (skipped above, so needs completes at once) and the
+    # first step fails closed unless on main with a recorded reason.
+    # Debug builds never satisfy the release condition.
+    if: ${{ always() && (inputs.build_type || 'release') == 'release' && needs.build-apk.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.publish_directly) || (github.ref == 'refs/heads/main' && needs.ci-full.result == 'success' && needs.documentation.result == 'success' && (needs.ci-full.outputs.backend_proven == 'true' || needs.ci-full.outputs.frontend_proven == 'true'))) }}
+    concurrency:
+      group: publish-van-rep-apk
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate publish gate or record direct-publish reason
+        env:
+          PUBLISH_DIRECTLY: ${{ inputs.publish_directly }}
+          PUBLISH_REASON: ${{ inputs.publish_reason }}
+          CI_FULL_RESULT: ${{ needs.ci-full.result }}
+          DOCUMENTATION_RESULT: ${{ needs.documentation.result }}
+          BACKEND_PROVEN: ${{ needs.ci-full.outputs.backend_proven }}
+          FRONTEND_PROVEN: ${{ needs.ci-full.outputs.frontend_proven }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_DIRECTLY" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Direct publish is allowed from main only (got $GITHUB_REF); refusing to publish"
+              exit 1
+            fi
+            if [ -z "$(printf '%s' "$PUBLISH_REASON" | tr -d '[:space:]')" ]; then
+              echo "::error::Direct publish requires a recorded reason (publish_reason input); refusing to publish"
+              exit 1
+            fi
+            echo "::warning::DIRECT PUBLISH bypassing ci-full + Documentation for $GITHUB_SHA by $GITHUB_ACTOR (signed release only; signing is never bypassed)"
+            {
+              echo "## Direct publish (checks bypassed, signing enforced)"
+              echo
+              echo "- Commit: $GITHUB_SHA"
+              echo "- Actor: $GITHUB_ACTOR"
+              echo "- Reason: $PUBLISH_REASON"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Publish gate green in this run: ci-full=$CI_FULL_RESULT (backend_proven=$BACKEND_PROVEN frontend_proven=$FRONTEND_PROVEN) documentation=$DOCUMENTATION_RESULT sha=$GITHUB_SHA"
+          fi
+
+      - name: Download built signed APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zsystems-van-rep-apk-release
+          path: release/mobile
+
+      # Publish to the stable public URL
+      # https://app.zsystemai.com/downloads/zsystems-van-rep.apk
       # using the same Oracle SSH secrets as deploy-oracle.yml.
       # The file lands in a persistent dir OUTSIDE the swapped
       # frontend/dist (/var/www/zsystems/downloads/) and is also
@@ -132,16 +310,22 @@ jobs:
           set -euo pipefail
           test -n "$ORACLE_SSH_KEY"
           test -n "$ORACLE_SSH_KNOWN_HOSTS"
+          APK_OUT="$(find release/mobile -name 'ZSystems-VanRep-*-release.apk' -type f | head -n 1)"
+          if [ -z "$APK_OUT" ]; then
+            echo "::error::Signed release APK artifact not found under release/mobile; refusing to publish"
+            exit 1
+          fi
           mkdir -p ~/.ssh
           echo "$ORACLE_SSH_KEY" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
           printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-          # INV-VAN-APK-META-CARD: metadata beside the APK so /download
-          # shows build/commit/date/size/SHA-256 of the actual file.
+          # Metadata beside the APK so /download shows
+          # build/commit/date/size/SHA-256 of the actual file.
           META_OUT="/tmp/zsystems-van-rep.meta.json"
-          printf '{"buildNumber":%s,"commitSha":"%s","builtAt":"%s","sizeBytes":%s,"sha256":"%s"}\n' \
-            "$GITHUB_RUN_NUMBER" "$(echo "$GITHUB_SHA" | cut -c1-7)" \
+          printf '{"buildNumber":%s,"versionCode":%s,"commitSha":"%s","builtAt":"%s","sizeBytes":%s,"sha256":"%s"}\n' \
+            "$GITHUB_RUN_NUMBER" "$((1000 + GITHUB_RUN_NUMBER))" \
+            "$(echo "$GITHUB_SHA" | cut -c1-7)" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c%s "$APK_OUT")" \
             "$(sha256sum "$APK_OUT" | cut -d' ' -f1)" > "$META_OUT"
           cat "$META_OUT"

@@ -21,6 +21,8 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), 'utf8').re
 const workflow = read('.github/workflows/deploy-oracle.yml');
 const ciFull = read('.github/workflows/ci-full.yml');
 const documentation = read('.github/workflows/documentation-integrity.yml');
+const apkWorkflow = read('.github/workflows/build-van-rep-apk.yml');
+const androidBuildGradle = read('frontend/android/app/build.gradle');
 const deployDoc = read('docs/DEPLOYMENT_PIPELINE.md');
 const invariants = read('ARCHITECTURE_INVARIANTS.md');
 const backupScript = read('deploy/scripts/zsystems-backup.sh');
@@ -732,8 +734,8 @@ function testBackupAndWatchAlertHardening(): void {
 // actually succeeded) and the deploy job requires one of them.
 function testMainNeverCancelledAndNoEmptyDeploy(): void {
   assert.ok(
-    /group: ci-full-\$\{\{ github\.ref \}\}/.test(ciFull),
-    'ci-full must keep a literal per-ref concurrency group (github.workflow is the caller name when called)',
+    /group: ci-full-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/.test(ciFull),
+    'ci-full concurrency must be caller-scoped per ref, so the deploy gate and the APK publish gate never supersede each other',
   );
   assert.ok(
     /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/.test(ciFull),
@@ -741,8 +743,8 @@ function testMainNeverCancelledAndNoEmptyDeploy(): void {
   );
   assert.ok(!/cancel-in-progress: true/.test(ciFull), 'ci-full must not cancel in-progress runs unconditionally');
   assert.ok(
-    /group: documentation-integrity-\$\{\{ github\.ref \}\}/.test(documentation),
-    'Documentation integrity must use its own literal concurrency group, never the caller name',
+    /group: documentation-integrity-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/.test(documentation),
+    'Documentation integrity concurrency must be caller-scoped per ref, so an APK-gate run cannot cancel the deploy gate check',
   );
   assert.ok(/cancel-in-progress: false/.test(workflow), 'deploy itself must still never cancel mid-swap');
 
@@ -1076,6 +1078,168 @@ function testPartialDbRolesAutoProvisionMigrator(): void {
   );
 }
 
+// Van APK publish gate (2027-01-01, owner order): the live download
+// URL is production. Before this, a push to main touching
+// frontend/android/** built a debug-signed APK in one ungated job and
+// published it straight to the server downloads dir — racing ci-full
+// + Documentation on the same SHA, able to succeed while they were
+// red, with a fixed versionCode Android could not see as an update.
+// The gate mirrors the deploy gate: both checks as reusable
+// workflows in the same run, publish needs them plus the build, only
+// a keystore-signed release may publish, missing signing secrets
+// fail loudly by name before anything is built, a manual debug build
+// is artifact-only, and the only bypass is publish_directly + a
+// recorded reason on main (signing is never bypassed).
+function testVanApkPublishGate(): void {
+  const jobsAt = apkWorkflow.indexOf('\njobs:\n');
+  assert.ok(jobsAt > -1, 'APK workflow must define jobs');
+  const jobBlocks = new Map<string, string>();
+  const jobRe = /^ {2}([a-zA-Z0-9_-]+):\n/gm;
+  const starts: Array<{ id: string; at: number }> = [];
+  for (const match of apkWorkflow.slice(jobsAt).matchAll(jobRe)) {
+    starts.push({ id: match[1], at: jobsAt + (match.index ?? 0) });
+  }
+  starts.forEach((job, i) => {
+    jobBlocks.set(job.id, apkWorkflow.slice(job.at, starts[i + 1]?.at ?? apkWorkflow.length));
+  });
+  assert.deepEqual(
+    [...jobBlocks.keys()],
+    ['ci-full', 'documentation', 'build-apk', 'publish-apk'],
+    'APK workflow jobs must be exactly the two checks, the build job and the publish job',
+  );
+  assert.ok(
+    /uses: \.\/\.github\/workflows\/ci-full\.yml/.test(jobBlocks.get('ci-full') ?? ''),
+    'APK ci-full job must call ci-full.yml via workflow_call',
+  );
+  assert.ok(
+    /uses: \.\/\.github\/workflows\/documentation-integrity\.yml/.test(jobBlocks.get('documentation') ?? ''),
+    'APK documentation job must call documentation-integrity.yml via workflow_call',
+  );
+  for (const check of ['ci-full', 'documentation']) {
+    assert.ok(
+      (jobBlocks.get(check) ?? '').includes(
+        "if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.publish_directly || inputs.build_type == 'debug')) }}",
+      ),
+      `${check} may be skipped only by a direct-publish or debug-artifact dispatch`,
+    );
+  }
+
+  const publish = jobBlocks.get('publish-apk') ?? '';
+  assert.ok(
+    /needs: \[ci-full, documentation, build-apk\]/.test(publish),
+    'publish-apk must need ci-full, documentation and build-apk',
+  );
+  for (const required of [
+    "needs.build-apk.result == 'success'",
+    "needs.ci-full.result == 'success'",
+    "needs.documentation.result == 'success'",
+    "needs.ci-full.outputs.backend_proven == 'true'",
+    "needs.ci-full.outputs.frontend_proven == 'true'",
+    "github.ref == 'refs/heads/main'",
+    "(inputs.build_type || 'release') == 'release'",
+  ]) {
+    assert.ok(publish.includes(required), `publish-apk condition must include ${required}`);
+  }
+  assert.ok(
+    /publish_directly:\n\s+description:[^\n]*\n\s+type: boolean/.test(apkWorkflow),
+    'workflow_dispatch must expose the boolean publish_directly input',
+  );
+  assert.ok(
+    /publish_reason:\n\s+description:[^\n]*\n\s+type: string/.test(apkWorkflow),
+    'workflow_dispatch must expose the string publish_reason input',
+  );
+  assert.ok(
+    publish.includes('Direct publish requires a recorded reason') &&
+      publish.includes('Direct publish is allowed from main only'),
+    'a direct publish must fail closed without a reason or off main',
+  );
+  assert.ok(
+    /concurrency:\n\s+group: publish-van-rep-apk\n\s+cancel-in-progress: false/.test(publish),
+    'publish-apk must serialise publishes with cancel-in-progress: false',
+  );
+  // Whole runs serialise per ref and are never cancelled in flight:
+  // a workflow-level cancel could land mid-publish, and parallel
+  // runs could publish out of order (older run overwriting the live
+  // APK with a lower versionCode).
+  assert.ok(
+    /concurrency:\n\s+group: build-van-rep-apk-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: false/.test(
+      apkWorkflow.slice(0, jobsAt),
+    ),
+    'APK workflow must serialise whole runs per ref with cancel-in-progress: false',
+  );
+  assert.ok(
+    !apkWorkflow.includes('cancel-in-progress: true'),
+    'no APK workflow or job concurrency may cancel a run in progress',
+  );
+  // The server publish step lives ONLY in the gated publish job.
+  assert.ok(
+    publish.includes('/var/www/zsystems/downloads/zsystems-van-rep.apk'),
+    'publish-apk must own the live download URL publish step',
+  );
+  assert.ok(
+    !(jobBlocks.get('build-apk') ?? '').includes('/var/www/zsystems/downloads'),
+    'build-apk must never publish to the live downloads dir directly',
+  );
+
+  // Signing fails closed by name before building; debug never
+  // publishes and the push default is release, never debug.
+  const build = jobBlocks.get('build-apk') ?? '';
+  for (const secretName of [
+    'VAN_REP_KEYSTORE_BASE64',
+    'VAN_REP_KEYSTORE_PASSWORD',
+    'VAN_REP_KEY_ALIAS',
+    'VAN_REP_KEY_PASSWORD',
+  ]) {
+    assert.ok(build.includes(secretName), `build-apk must require signing secret ${secretName} by name`);
+  }
+  assert.ok(
+    build.includes('Refusing to build/publish the van rep APK'),
+    'missing signing secrets must fail loudly with the refusal message',
+  );
+  assert.ok(
+    /default: 'release'/.test(apkWorkflow) && !apkWorkflow.includes('BUILD_TYPE="debug"'),
+    'the default build type must be release; a push must never fall back to debug',
+  );
+  assert.ok(
+    build.includes('Debug APK built as a test artifact only'),
+    'a manual debug build must state it was not published',
+  );
+  // A manual signed release from a non-main ref must say loudly
+  // that it was not published (publish-apk is main-only), never
+  // skip silently.
+  assert.ok(
+    build.includes('Release build not published (non-main ref)') &&
+      build.includes(
+        "github.event_name == 'workflow_dispatch' && (inputs.build_type || 'release') == 'release' && github.ref != 'refs/heads/main'",
+      ) &&
+      build.includes('Signed release APK built as an artifact only. It was NOT published') &&
+      build.includes('publishing is main-only'),
+    'a manual release dispatch off main must warn it was not published because publishing is main-only',
+  );
+
+  // Monotonic versionCode above the old fixed 3, wired through CI
+  // into Gradle; the local default stays the historical value.
+  assert.ok(
+    apkWorkflow.includes('VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))') &&
+      apkWorkflow.includes('-PVAN_REP_VERSION_CODE="$VERSION_CODE"'),
+    'CI must pass a monotonic 1000+run_number versionCode to Gradle',
+  );
+  assert.ok(
+    androidBuildGradle.includes('project.findProperty("VAN_REP_VERSION_CODE")'),
+    'build.gradle must read the CI versionCode property',
+  );
+  assert.ok(
+    !/^\s*versionCode 3\s*$/m.test(androidBuildGradle),
+    'build.gradle must not hardcode the fixed versionCode 3 anymore',
+  );
+
+  assert.equal(
+    (invariants.match(/INV-VAN-APK-PUBLISH-GATE/g) || []).length,
+    1,
+    'the APK publish-gate invariant must appear exactly once in ARCHITECTURE_INVARIANTS.md',
+  );
+}
+
 function run(): void {
   testNoBuildOnServer();
   testNoLiveDistDeletion();
@@ -1094,6 +1258,7 @@ function run(): void {
   testDeployNeedsChecksGate();
   testDeployStageDiagnosticsAndEnvParsing();
   testPartialDbRolesAutoProvisionMigrator();
+  testVanApkPublishGate();
   console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');
 }
 

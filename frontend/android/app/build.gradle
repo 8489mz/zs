@@ -32,7 +32,11 @@ android {
         applicationId "com.zsystems.pos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
+        // CI passes -PVAN_REP_VERSION_CODE=1000+run_number so every
+        // published APK is monotonically newer than the previous one
+        // (the old fixed 3 made Android refuse/ignore updates). Local
+        // builds without the property keep the historical default.
+        versionCode (project.findProperty("VAN_REP_VERSION_CODE") ?: "3").toInteger()
         versionName "1.1.42"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

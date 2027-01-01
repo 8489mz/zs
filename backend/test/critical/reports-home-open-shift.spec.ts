@@ -230,7 +230,18 @@ async function main(): Promise<void> {
         'open shift spanning midnight must flag extendedByOpenShift',
       );
       assert.equal(result.todayWindow?.openShiftOpenedAt, shiftOpenedAt.toISOString());
-      assert.equal(result.todayWindow?.isStaleOpenShift, false, 'normal overnight shift (<24h) is not stale');
+      // The shift opened yesterday 21:00 Cairo, so its age at run time
+      // is 3h..27h depending on the wall-clock hour: before 21:00 today
+      // it is a normal overnight shift, after 21:00 it really is >= 24h
+      // old and stale. Pin consistency with the reported age instead of
+      // assuming the run hour (the exact 24h threshold is pinned by the
+      // pure-rule cases in section 5).
+      assert.ok((result.todayWindow?.openShiftAgeHours ?? 0) >= 3, 'age counts from yesterday 21:00');
+      assert.equal(
+        result.todayWindow?.isStaleOpenShift,
+        (result.todayWindow?.openShiftAgeHours ?? 0) >= 24,
+        'stale exactly when the open shift is >= 24h old',
+      );
       assert.equal(result.stats.todayPurchasesAmount, 110, '70 (yesterday, in shift) + 40');
       assert.equal(result.stats.todayPurchasesCount, 2);
       assert.equal(result.topToday[0]?.name, 'Shirt');

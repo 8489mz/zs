@@ -26,10 +26,15 @@ concurrency:
   # Superseded runs are cancelled, including on main: a newer main
   # push cancelling this check also skips that older run's deploy
   # job (needs), which is the safe outcome — the newer SHA deploys
-  # after its own checks. Literal prefix, never ${{ github.workflow }}:
-  # inside a reusable workflow that is the CALLER's name, which would
-  # group this check with ci-full and the deploy run itself.
-  group: documentation-integrity-${{ github.ref }}
+  # after its own checks. Caller-scoped group (2027-01-01, APK
+  # publish gate): inside a reusable workflow github.workflow is the
+  # CALLER's name, and two callers now gate on this check for the
+  # same main push — deploy and the van APK publish. With
+  # cancel-in-progress: true a single shared group would let the APK
+  # run cancel the deploy run's documentation check mid-flight and
+  # skip that SHA's server deploy. Scoping by caller keeps
+  # supersede-cancellation within each gate only.
+  group: documentation-integrity-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
