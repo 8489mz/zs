@@ -854,7 +854,7 @@ async function main(): Promise<void> {
       const approved = await countSessionState(db, 301);
       assert.equal(approved.status, 'posted', 'session posts with a manager approval');
       assert.equal(approved.approvedBy, 3, 'approved_by is the approving manager, not the poster');
-      await seedCountSession(db, 302, 1, 1);
+      await seedCountSession(db, 302, 2, 1);
       await service.postStockCountSession(302, COUNT_CASHIER, '2468');
       const pinApproved = await countSessionState(db, 302);
       assert.equal(pinApproved.status, 'posted', 'session posts with the shared manager PIN');

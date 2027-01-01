@@ -279,7 +279,7 @@ async function main(): Promise<void> {
 
     const tPin = await makeTransfer(service, [{ productId: 2, qty: 10 }]);
     const tPinItem = await transferItemId(db, tPin, 2);
-    await service.receiveStockTransfer(tPin, CASHIER_AUTH, {
+    await service.receiveStockTransfer(tPin, AUTH, {
       items: [{ itemId: tPinItem, receivedQty: 8 }],
       varianceReason: REASON,
       approvalSecret: MANAGER_PIN,
