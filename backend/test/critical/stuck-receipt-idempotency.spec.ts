@@ -184,11 +184,9 @@ async function findOperation(db: Kysely<Database>, key: string): Promise<any | u
 }
 
 async function main(): Promise<void> {
-  // 1. A refused InstaPay receipt WITH an idempotency key leaves a
-  // 'failed' operation row carrying the gate error code — the server
-  // state the frontend 'failed' branch clears the stored attempt on.
-  // RED on the unfixed code: the gate threw before reserveOperation,
-  // so no row exists and findOperation returns undefined.
+  // 1. A refused InstaPay receipt (over-long transferReference > 100 chars)
+  // WITH an idempotency key leaves a 'failed' operation row carrying the
+  // validation error code — never stuck 'in_progress'.
   {
     const { pg, db } = await makeDb();
     try {
@@ -198,16 +196,22 @@ async function main(): Promise<void> {
       await assert.rejects(
         () =>
           write.createCustomerPayment(
-            { customerId: 1, amount: 200, paymentChannel: 'instapay', instapayAddress: 'sara@instapay' } as any,
+            {
+              customerId: 1,
+              amount: 200,
+              paymentChannel: 'instapay',
+              instapayAddress: 'sara@instapay',
+              transferReference: 'x'.repeat(101),
+            } as any,
             ADMIN,
             key,
           ),
-        (err: any) => err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED',
+        (err: any) => err.code === 'INVALID_TRANSFER_REFERENCE',
       );
       const row = await findOperation(db, key);
       assert.ok(row, 'a refused non-cash receipt must leave an operation_executions row');
       assert.equal(row.status, 'failed');
-      assert.equal(row.error_code, 'NONCASH_RECEIPT_REFERENCE_REQUIRED');
+      assert.equal(row.error_code, 'INVALID_TRANSFER_REFERENCE');
       assert.equal(row.document_id, null);
       // Nothing was posted: no receipt, no journal, balance untouched.
       const payments = await (db as any).selectFrom('customer_payments').select('id').execute();
@@ -225,9 +229,7 @@ async function main(): Promise<void> {
   }
 
   // 2. A retry with the SAME key and SAME payload is answered from
-  // the stored failed row (PAYMENT_IDEMPOTENCY_FAILED), not by
-  // re-running the gate with no trace. RED on the unfixed code: no
-  // row exists, so the retry re-throws the gate error instead.
+  // the stored failed row (PAYMENT_IDEMPOTENCY_FAILED).
   {
     const { pg, db } = await makeDb();
     try {
@@ -239,10 +241,11 @@ async function main(): Promise<void> {
         amount: 200,
         paymentChannel: 'instapay',
         instapayAddress: 'sara@instapay',
+        transferReference: 'x'.repeat(101),
       } as any;
       await assert.rejects(
         () => write.createCustomerPayment(payload, ADMIN, key),
-        (err: any) => err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED',
+        (err: any) => err.code === 'INVALID_TRANSFER_REFERENCE',
       );
       await assert.rejects(
         () => write.createCustomerPayment(payload, ADMIN, key),
@@ -250,14 +253,14 @@ async function main(): Promise<void> {
       );
       const row = await findOperation(db, key);
       assert.equal(row.status, 'failed');
-      assert.equal(row.error_code, 'NONCASH_RECEIPT_REFERENCE_REQUIRED');
+      assert.equal(row.error_code, 'INVALID_TRANSFER_REFERENCE');
     } finally {
       await db.destroy();
     }
     console.log('  same-key retry is answered from the stored failed row passed');
   }
 
-  // 3. The corrected retry — a FRESH key with a reference — succeeds
+  // 3. The corrected retry — a FRESH key with a valid reference — succeeds
   // and posts Dr 1120 / Cr 1130. The failed row poisons nothing else.
   {
     const { pg, db } = await makeDb();
@@ -267,11 +270,17 @@ async function main(): Promise<void> {
       await assert.rejects(
         () =>
           write.createCustomerPayment(
-            { customerId: 1, amount: 200, paymentChannel: 'instapay', instapayAddress: 'sara@instapay' } as any,
+            {
+              customerId: 1,
+              amount: 200,
+              paymentChannel: 'instapay',
+              instapayAddress: 'sara@instapay',
+              transferReference: 'x'.repeat(101),
+            } as any,
             ADMIN,
             'stuck-receipt-key-3-bad',
           ),
-        (err: any) => err.code === 'NONCASH_RECEIPT_REFERENCE_REQUIRED',
+        (err: any) => err.code === 'INVALID_TRANSFER_REFERENCE',
       );
       const result = await write.createCustomerPayment(
         {

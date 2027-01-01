@@ -1418,11 +1418,12 @@ async function main() {
       } as any)
       .returning('id')
       .executeTakeFirstOrThrow();
+    const currentYear = new Date().getUTCFullYear();
     const recoveryFiscal = app.get(FiscalYearService);
     const recoveryYear = await recoveryFiscal.createFiscalYear(recovery.auth, {
       name: 'Recovery gate',
-      startDate: '2026-01-01',
-      endDate: '2026-12-31',
+      startDate: `${currentYear}-01-01`,
+      endDate: `${currentYear}-12-31`,
     });
     await assert.rejects(recoveryFiscal.executeFiscalYearClose(recovery.auth, recoveryYear.id, {}), /بدون قيد محاسبي/);
     assert.equal((await recoveryFiscal.getFiscalYear(recovery.auth, recoveryYear.id)).status, 'open');
@@ -1583,14 +1584,14 @@ async function main() {
     const wht = app.get(WithholdingTaxService);
     const extracted = await Promise.all([
       wht.extractFromPurchases(tax.auth, {
-        fromDate: '2026-01-01',
-        toDate: '2026-12-31',
+        fromDate: `${currentYear}-01-01`,
+        toDate: `${currentYear}-12-31`,
         defaultWhtType: 'goods',
         defaultWhtRate: 1,
       }),
       wht.extractFromPurchases(tax.auth, {
-        fromDate: '2026-01-01',
-        toDate: '2026-12-31',
+        fromDate: `${currentYear}-01-01`,
+        toDate: `${currentYear}-12-31`,
         defaultWhtType: 'goods',
         defaultWhtRate: 1,
       }),
@@ -1737,9 +1738,9 @@ async function main() {
     await sale(closing, 2);
     const fiscal = app.get(FiscalYearService);
     const year = await fiscal.createFiscalYear(closing.auth, {
-      name: 'Acceptance 2026',
-      startDate: '2026-01-01',
-      endDate: '2026-12-31',
+      name: `Acceptance ${currentYear}`,
+      startDate: `${currentYear}-01-01`,
+      endDate: `${currentYear}-12-31`,
     });
     const preview = await fiscal.previewFiscalYearClose(closing.auth, year.id);
     assert.equal(preview.canClose, true, JSON.stringify(preview));
@@ -1747,9 +1748,9 @@ async function main() {
     await assert.rejects(sale(closing, 1));
     await reconciliation(closing);
     // A manual administrative lock stricter than the year end
-    // (2027-01-01 > 2026-12-31) is independent of the fiscal close:
+    // (next-year-01-01 > current-year-12-31) is independent of the fiscal close:
     // reopening the year must never erase it (A11).
-    await accounting.updateAccountingSettings({ lockDateAll: '2027-01-01' }, closing.auth);
+    await accounting.updateAccountingSettings({ lockDateAll: `${currentYear + 1}-01-01` }, closing.auth);
     await fiscal.reopenFiscalYear(closing.auth, year.id, {
       reason: 'Acceptance reopening verifies full immutable reversal',
     });
