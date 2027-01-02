@@ -5,6 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '@/features/reports/api/reports.api';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { Button } from '@/shared/ui/button';
+import { ReportPrintMenu } from '@/shared/components/ReportPrintMenu';
+import { buildReportTableExcelRows, buildReportTablePrintHtml, type ReportTableInput } from '@/shared/lib/report-table-export';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { toast } from '@/shared/components/system-alert';
 
 /**
  * INV-VAN-PROFIT-REP-REPORTING: standalone net-profit view.
@@ -94,6 +99,27 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
     { label: t('reports.net_profit_report.s10', 'صافي الربح التشغيلي'), value: lines.netOperatingProfit, sign: 1, bold: true },
   ];
 
+  // INV-REPORT-PRINT-EXPORT-PARITY: same lines, same signs as screen.
+  const profitTable = (): ReportTableInput => ({
+    headers: ['البند', 'المبلغ'],
+    rows: rows.map((row) => [row.label, row.sign < 0 && row.value !== 0 ? -row.value : row.value]),
+    metaLines: [
+      `الفترة: ${from} إلى ${to}`,
+      parsedRepId ? `المندوب: ${reps.find((rep) => rep.id === parsedRepId)?.name || parsedRepId}` : 'كل المناديب (ربح المنشأة بالكامل)',
+    ],
+  });
+  const handlePrint = () => {
+    try {
+      printHtmlDocument('تقرير صافي الربح', buildReportTablePrintHtml(profitTable()), { pageSize: 'A4' });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    }
+  };
+  const handleExport = () => {
+    const table = profitTable();
+    downloadExcelFile(`صافي_الربح_${from}_${to}.xlsx`, table.headers, buildReportTableExcelRows(table));
+  };
+
   const salesByRep = repSupplierQuery.data?.salesByRep || [];
   const purchasesBySupplier = repSupplierQuery.data?.purchasesBySupplier || [];
 
@@ -106,6 +132,10 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
             <p style={{ margin: 0, color: '#64748b', fontSize: '12px' }}>
               {t('reports.net_profit_report.s12', 'الإيرادات − ضريبة المبيعات − التوصيل الحر والإكراميات − المرتجعات (صافي) − تكلفة البضاعة − المصروفات − صافي المرحّل بالأستاذ = صافي الربح التشغيلي.')}
             </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={handleExport}>تصدير Excel</Button>
+            <ReportPrintMenu onPrintA4={handlePrint} />
           </div>
           {reps.length > 0 && (
             <div style={{ minWidth: '220px' }}>

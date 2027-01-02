@@ -11,6 +11,8 @@ import { formatCurrency } from '@/lib/format';
 import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type FinancialSummaryBreakdownRow } from '@/features/accounting/api/accounting.api';
+import { ReportPrintExportActions } from '@/shared/components/ReportPrintExportActions';
+
 
 export function AccountingFinancialSummaryPage() {
   const { t } = useTranslation();
@@ -71,7 +73,23 @@ export function AccountingFinancialSummaryPage() {
   return (
     <div className="page-stack page-shell" dir="rtl">
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px' }}>
-        <PageHeader title={t('accounting.accounting_financial_summary_page.s0', "الملخص المالي")} description={t('accounting.accounting_financial_summary_page.s1', "نظرة مبسطة على المبيعات والتكلفة والمصروفات والربح خلال الفترة.")} />
+        <PageHeader title={t('accounting.accounting_financial_summary_page.s0', "الملخص المالي")} description={t('accounting.accounting_financial_summary_page.s1', "نظرة مبسطة على المبيعات والتكلفة والمصروفات والربح خلال الفترة.")} actions={(
+          <ReportPrintExportActions
+            title="الملخص المالي"
+            filename="الملخص_المالي.xlsx"
+            disabled={!cards}
+            table={() => ({
+              headers: ['القسم', 'البند / الحساب', 'المبلغ'],
+              rows: [
+                ...summaryItems.map((stat) => ['المؤشرات الرئيسية', stat.label, stat.value]),
+                ...(breakdowns?.revenueAccounts || []).map((row) => ['تفاصيل الإيرادات', `${row.accountCode} — ${row.accountNameAr || ''}`, Number(row.amount || 0)]),
+                ...(breakdowns?.expenseAccounts || []).map((row) => ['تفاصيل المصروفات', `${row.accountCode} — ${row.accountNameAr || ''}`, Number(row.amount || 0)]),
+                ...(breakdowns?.cashMovements || []).map((row) => ['حركة النقدية المختصرة', `${row.accountCode} — ${row.accountNameAr || ''}`, Number(row.amount || 0)]),
+              ],
+              metaLines: [periodLabel ? `الفترة: ${periodLabel}` : ''],
+            })}
+          />
+        )} />
 
         <FormSection title={t('accounting.accounting_financial_summary_page.s2', "فلاتر التقرير")}>
         <div className="grid-2" style={{ alignItems: 'end' }}>

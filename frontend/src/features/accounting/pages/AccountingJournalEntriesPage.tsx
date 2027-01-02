@@ -16,6 +16,10 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { translateUiText } from '@/lib/auto-translator';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { ReportPrintMenu } from '@/shared/components/ReportPrintMenu';
+import { buildReportTableExcelRows, buildReportTablePrintHtml, type ReportTableInput } from '@/shared/lib/report-table-export';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { toast } from '@/shared/components/system-alert';
 
 function mapStatusLabel(status: string, isEn?: boolean) {
   if (isEn) {
@@ -182,6 +186,81 @@ export function AccountingJournalEntriesPage() {
   });
 
   const rows = query.data?.entries || [];
+  const [isExportingAll, setIsExportingAll] = useState(false);
+
+  // INV-REPORT-PRINT-EXPORT-PARITY: print/Excel fetch EVERY filtered
+  // entry (200/page server cap, looped), never only the visible page;
+  // a 5000-row safety cap is stated on the sheet when hit.
+  const fetchAllFilteredEntries = async (): Promise<{ entries: JournalEntryListItem[]; total: number }> => {
+    const entries: JournalEntryListItem[] = [];
+    let total = 0;
+    for (let nextPage = 1; entries.length < 5000; nextPage += 1) {
+      const data = await accountingApi.journalEntries({
+        page: nextPage,
+        pageSize: 200,
+        q: appliedQ || undefined,
+        accountId: accountId ? Number(accountId) : undefined,
+        sourceType: sourceType || undefined,
+        status: status || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        amountMin: amountMin !== '' ? Number(amountMin) : undefined,
+        amountMax: amountMax !== '' ? Number(amountMax) : undefined,
+        tripId: tripId ? Number(tripId) : undefined,
+        reversalState: reversalState && reversalState !== 'all' ? reversalState : undefined,
+      });
+      total = Number((data.pagination as { totalItems?: number })?.totalItems || data.entries.length);
+      entries.push(...data.entries);
+      if (data.entries.length < 200 || entries.length >= total) break;
+    }
+    return { entries: entries.slice(0, 5000), total };
+  };
+
+  const journalTable = (entries: JournalEntryListItem[], total: number): ReportTableInput => ({
+    headers: ['رقم القيد', 'التاريخ', 'المصدر', 'المبلغ', 'الوصف', 'الحالة'],
+    rows: entries.map((row) => [
+      row.entryNo,
+      formatTenantDateKey(row.entryDate, tenantTimezone),
+      mapSourceLabel(row.sourceType || '', isEn),
+      Number(row.totalDebit || 0),
+      row.description || '',
+      mapStatusLabel(row.status || '', isEn),
+    ]),
+    metaLines: [
+      dateFrom || dateTo ? `الفترة: ${dateFrom || '—'} إلى ${dateTo || '—'}` : '',
+      appliedQ ? `بحث: ${appliedQ}` : '',
+      status ? `الحالة: ${mapStatusLabel(status, isEn)}` : '',
+      `عدد القيود: ${entries.length}${total > entries.length ? ` من إجمالي ${total} (حد التصدير 5000)` : ''}`,
+    ],
+    totalsRow: entries.length
+      ? ['الإجمالي', '', '', Math.round(entries.reduce((sum, row) => sum + Number(row.totalDebit || 0), 0) * 100) / 100, '', '']
+      : null,
+  });
+
+  const handlePrintAll = async () => {
+    setIsExportingAll(true);
+    try {
+      const { entries, total } = await fetchAllFilteredEntries();
+      printHtmlDocument('القيود اليومية', buildReportTablePrintHtml(journalTable(entries, total)), { pageSize: 'A4', orientation: 'landscape' });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    } finally {
+      setIsExportingAll(false);
+    }
+  };
+
+  const handleExportAll = async () => {
+    setIsExportingAll(true);
+    try {
+      const { entries, total } = await fetchAllFilteredEntries();
+      const table = journalTable(entries, total);
+      downloadExcelFile('القيود_اليومية.xlsx', table.headers, buildReportTableExcelRows(table));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشل التصدير');
+    } finally {
+      setIsExportingAll(false);
+    }
+  };
   const pagination = query.data?.pagination || {};
   const totalItems = Number((pagination as { totalItems?: number }).totalItems || rows.length);
   const detailEntry: JournalEntryDetail | null = detailQuery.data?.entry || null;
@@ -238,7 +317,12 @@ export function AccountingJournalEntriesPage() {
         title={t('accounting.accounting_journal_entries_page.s0', "القيود اليومية")}
         description={t('accounting.accounting_journal_entries_page.s1', "استعراض وتتبع قيود اليومية العامة الناتجة عن حركات النظام المالية.")}
         badge={<span className="nav-pill">{t('accounting.accounting_journal_entries_page.s2', "دفتر اليومية العامة")}</span>}
-        actions={
+        actions={(
+          <>
+          <Button type="button" variant="secondary" onClick={() => void handleExportAll()} disabled={isExportingAll || query.isLoading}>
+            {isExportingAll ? 'جارٍ التجهيز...' : 'تصدير Excel'}
+          </Button>
+          <ReportPrintMenu onPrintA4={() => void handlePrintAll()} disabled={isExportingAll || query.isLoading} />
           <Button
             type="button"
             variant="primary"
@@ -255,7 +339,8 @@ export function AccountingJournalEntriesPage() {
             <PlusIcon size={16} />
             {t('accounting.accounting_journal_entries_page.s3', "إنشاء قيد يدوي")}
           </Button>
-        }
+          </>
+        )}
       />
       <FormSection title={isEn ? 'Search & Filter Journal Entries' : 'بحث وفلترة القيود اليومية'}>
         <div

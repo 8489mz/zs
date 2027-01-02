@@ -6,7 +6,10 @@ import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { DataTable } from '@/shared/ui/data-table';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
-import { downloadExcelFile } from '@/lib/browser';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { ReportPrintMenu } from '@/shared/components/ReportPrintMenu';
+import { buildReportTablePrintHtml } from '@/shared/lib/report-table-export';
+import { toast } from '@/shared/components/system-alert';
 import { DownloadIcon, MessageSquareIcon } from '@/shared/components/icons/AppIcons';
 
 const segmentBadges: Record<CustomerRfmSegment, { label: string; bg: string; color: string; desc: string }> = {
@@ -74,6 +77,36 @@ export function CustomerRfmReportSection() {
     await downloadExcelFile(`تحليل_سلوك_العملاء_${today}.xlsx`, headers, rows);
   };
 
+  // INV-REPORT-PRINT-EXPORT-PARITY: print the same filtered cohort.
+  const handlePrint = () => {
+    try {
+      printHtmlDocument(
+        'تحليل سلوك العملاء (RFM)',
+        buildReportTablePrintHtml({
+          headers: ['اسم العميل', 'رقم الهاتف', 'تصنيف الشريحة', 'عدد الفواتير', 'إجمالي المشتريات', 'متوسط الفاتورة', 'الأيام منذ آخر شراء', 'الرصيد الحالي'],
+          rows: filteredItems.map((c) => [
+            c.name,
+            c.phone,
+            segmentBadges[c.segment]?.label || c.segment,
+            c.frequency,
+            c.monetary,
+            c.aov,
+            c.recencyDays,
+            c.balance,
+          ]),
+          metaLines: [
+            segmentFilter !== 'all' ? `الشريحة: ${segmentBadges[segmentFilter]?.label || segmentFilter}` : 'كل الشرائح',
+            search.trim() ? `بحث: ${search.trim()}` : '',
+            `عدد العملاء: ${filteredItems.length}`,
+          ],
+        }),
+        { pageSize: 'A4', orientation: 'landscape' },
+      );
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    }
+  };
+
   const handleSendWhatsApp = (customer: CustomerRfmItem) => {
     if (!customer.phone) {
       alert('رقم هاتف العميل غير مسجل.');
@@ -130,6 +163,7 @@ export function CustomerRfmReportSection() {
             </p>
           </div>
           <div className="actions compact-actions">
+            <ReportPrintMenu onPrintA4={handlePrint} disabled={filteredItems.length === 0} />
             <Button
               onClick={handleExportExcel}
               disabled={filteredItems.length === 0}

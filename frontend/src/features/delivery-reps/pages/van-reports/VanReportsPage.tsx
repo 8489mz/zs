@@ -18,6 +18,9 @@ import { RepsTable } from '../../components/van-reports/reps-table';
 import { ReportsTabs } from '../../components/van-reports/reports-tabs';
 import type { InnerFilters } from '../../components/van-reports/reports-tab-filters';
 import { downloadVanReportsExcel } from '../../components/van-reports/reports-export';
+import { vanReportTabTable } from '../../components/van-reports/reports-tab-table';
+import { buildReportTablePrintHtml } from '@/shared/lib/report-table-export';
+import { printHtmlDocument } from '@/lib/browser';
 
 // تقارير التوزيع والفان V1 — read-only reporting over the van module.
 // Access: deliveryRepsAdmin (supervisor) OR reports, on top of the
@@ -62,13 +65,54 @@ export default function VanReportsPage() {
   const overview = overviewQuery.data;
   const timezone = overview?.range.timezone || metaQuery.data?.timezone || 'Africa/Cairo';
 
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  // Print = the FULL filtered tab (same export payload as Excel),
+  // never window.print of the page with only its 25-row page.
+  const handlePrint = async () => {
+    setIsPrinting(true);
+    try {
+      const data = await vanReportsApi.exportData({ ...query, ...tabFilters }, activeTab);
+      const tabLabel = TAB_OPTIONS.find((option) => option.value === activeTab)?.label || activeTab;
+      const repName = query.repId
+        ? metaQuery.data?.reps.find((rep) => rep.id === query.repId)?.name || `#${query.repId}`
+        : 'كل المناديب';
+      const table = vanReportTabTable(activeTab, data.tabRows, timezone);
+      printHtmlDocument(
+        `${tabLabel} — تقارير التوزيع والفان`,
+        buildReportTablePrintHtml({
+          ...table,
+          metaLines: [
+            `الفترة: ${data.range.fromDate} إلى ${data.range.toDate}`,
+            `المندوب: ${repName}`,
+            tabFilters.search ? `${activeTab === 'items' ? 'بحث بالصنف' : 'بحث'}: ${tabFilters.search}` : '',
+            `عدد الصفوف: ${data.tabRows.length}${data.truncated ? ' (تم الاقتصار على أول 5000 صف — ضيّق الفترة أو الفلاتر)' : ''}`,
+          ],
+        }),
+        { pageSize: 'A4', orientation: table.headers.length > 7 ? 'landscape' : 'portrait' },
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t('delivery_reps.van_reports.print_failed', 'فشلت الطباعة'),
+      );
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
   const handleExport = async () => {
     setIsExporting(true);
     try {
       const data = await vanReportsApi.exportData({ ...query, ...tabFilters }, activeTab);
       const tabLabel = TAB_OPTIONS.find((option) => option.value === activeTab)?.label || activeTab;
-      await downloadVanReportsExcel(data, tabLabel);
-      toast.success(t('delivery_reps.van_reports.export_success', 'تم تصدير ملف Excel بنجاح'));
+      await downloadVanReportsExcel(data, tabLabel, activeTab, timezone);
+      toast.success(
+        data.truncated
+          ? t('delivery_reps.van_reports.export_truncated', 'تم التصدير مقتصرًا على أول 5000 صف — ضيّق الفترة أو الفلاتر لباقي الصفوف')
+          : t('delivery_reps.van_reports.export_success', 'تم تصدير ملف Excel بنجاح'),
+      );
     } catch (error) {
       toast.error(
         error instanceof Error && error.message
@@ -128,11 +172,14 @@ export default function VanReportsPage() {
             </Button>
             <Button
               variant="secondary"
-              onClick={() => window.print()}
+              disabled={isPrinting || customIncomplete}
+              onClick={handlePrint}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12.5px', backgroundColor: '#ffffff', border: '1px solid #cbd5e1', color: '#1e293b' }}
             >
               <PrinterIcon size={15} color="#170e5e" />
-              {t('delivery_reps.van_reports.print', 'طباعة')}
+              {isPrinting
+                ? t('delivery_reps.van_reports.printing', 'جارٍ تجهيز الطباعة...')
+                : t('delivery_reps.van_reports.print', 'طباعة')}
             </Button>
             <Button
               variant="primary"

@@ -1,4 +1,5 @@
-import type { VanReportExport, VanReportRepRow } from '../../api/van-reports.api';
+import type { VanReportExport, VanReportRepRow, VanReportTabKey } from '../../api/van-reports.api';
+import { vanReportTabTable } from './reports-tab-table';
 
 // Excel export for van reports: sheet 1 is the per-rep summary,
 // sheet 2 is the currently open tab exactly as the backend returned
@@ -38,7 +39,12 @@ function summaryRows(summary: VanReportRepRow[]): Array<Record<string, string | 
   }));
 }
 
-export async function downloadVanReportsExcel(data: VanReportExport, tabLabel: string): Promise<void> {
+export async function downloadVanReportsExcel(
+  data: VanReportExport,
+  tabLabel: string,
+  tab?: VanReportTabKey,
+  timezone = 'Africa/Cairo',
+): Promise<void> {
   const XLSX = await import('xlsx');
   const workbook = XLSX.utils.book_new();
 
@@ -46,7 +52,18 @@ export async function downloadVanReportsExcel(data: VanReportExport, tabLabel: s
   const summarySheet = XLSX.utils.json_to_sheet(summaryRows(summaryWithTotals));
   XLSX.utils.book_append_sheet(workbook, summarySheet, 'ملخص المناديب');
 
-  const tabSheet = XLSX.utils.json_to_sheet(data.tabRows.length > 0 ? data.tabRows : [{ 'لا توجد بيانات': '' }]);
+  // Arabic headers/labels + totals, same mapping as print — the raw
+  // English-keyed rows never reach the reviewer's sheet.
+  const tabTable = tab ? vanReportTabTable(tab, data.tabRows, timezone) : null;
+  const tabSheetRows = tabTable
+    ? [...tabTable.rows, ...(tabTable.totalsRow ? [tabTable.totalsRow] : [])].map((row) =>
+        Object.fromEntries(tabTable.headers.map((header, index) => [header, row[index] ?? ''])),
+      )
+    : data.tabRows;
+  const tabSheet = XLSX.utils.json_to_sheet(
+    tabSheetRows.length > 0 ? tabSheetRows : [{ 'لا توجد بيانات': '' }],
+    tabTable ? { header: tabTable.headers } : undefined,
+  );
   // Excel sheet names cap at 31 chars and ban []:*?/\ characters.
   const safeTabName = (data.tabName || tabLabel).replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31) || 'التبويب';
   XLSX.utils.book_append_sheet(workbook, tabSheet, safeTabName);
