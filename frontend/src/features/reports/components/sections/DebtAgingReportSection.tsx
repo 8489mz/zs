@@ -6,6 +6,10 @@ import { formatCurrency } from '@/lib/format';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { ReportPrintMenu } from '@/shared/components/ReportPrintMenu';
+import { buildReportTableExcelRows, buildReportTablePrintHtml, type ReportTableInput } from '@/shared/lib/report-table-export';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { toast } from '@/shared/components/system-alert';
 
 export function DebtAgingReportSection() {
   const { t } = useTranslation();
@@ -49,6 +53,40 @@ export function DebtAgingReportSection() {
   const filteredRows = rows.filter((r) =>
     r.name.toLowerCase().includes(search.toLowerCase()) || r.phone.includes(search)
   );
+
+  // INV-REPORT-PRINT-EXPORT-PARITY: print/Excel of the filtered tab.
+  const agingTable = (): ReportTableInput => ({
+    headers: ['الاسم', 'الهاتف', 'إجمالي الرصيد', '0 - 30 يوم', '31 - 60 يوم', '61 - 90 يوم', '+90 يوم'],
+    rows: filteredRows.map((row) => [row.name, row.phone || '', row.totalBalance, row.current, row.days31To60, row.days61To90, row.over90]),
+    metaLines: [
+      activeTab === 'receivables' ? 'مديونيات العملاء' : 'مستحقات الموردين',
+      parsedRepId ? `المندوب: ${repsQuery.data?.find((rep) => rep.id === parsedRepId)?.name || parsedRepId}` : '',
+      search.trim() ? `بحث: ${search.trim()}` : '',
+      `عدد الصفوف: ${filteredRows.length}`,
+    ],
+    totalsRow: filteredRows.length
+      ? [
+          'الإجمالي',
+          '',
+          filteredRows.reduce((total, row) => total + row.totalBalance, 0),
+          filteredRows.reduce((total, row) => total + row.current, 0),
+          filteredRows.reduce((total, row) => total + row.days31To60, 0),
+          filteredRows.reduce((total, row) => total + row.days61To90, 0),
+          filteredRows.reduce((total, row) => total + row.over90, 0),
+        ]
+      : null,
+  });
+  const handlePrint = () => {
+    try {
+      printHtmlDocument('تقرير أعمار الديون', buildReportTablePrintHtml(agingTable()), { pageSize: 'A4', orientation: 'landscape' });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    }
+  };
+  const handleExport = () => {
+    const table = agingTable();
+    downloadExcelFile(`أعمار_الديون_${activeTab === 'receivables' ? 'عملاء' : 'موردين'}.xlsx`, table.headers, buildReportTableExcelRows(table));
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
@@ -115,6 +153,8 @@ export function DebtAgingReportSection() {
               />
             </div>
           )}
+          <Button variant="secondary" onClick={handleExport} disabled={filteredRows.length === 0}>تصدير Excel</Button>
+          <ReportPrintMenu onPrintA4={handlePrint} disabled={filteredRows.length === 0} />
           <input
             type="text"
             placeholder={t('reports.sections.debt_aging_report_section.s5', "بحث بالاسم أو الهاتف...")}

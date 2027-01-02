@@ -7,6 +7,11 @@ import { getCurrencyDecimals } from '@/lib/currencies';
 import type { ReportsSectionContentProps } from '@/features/reports/components/reports-section.types';
 import { relativePercent } from '@/features/reports/lib/reports-format';
 import { treasuryFlowScopeLabel } from '@/shared/lib/treasury-scope-label';
+import { Button } from '@/shared/ui/button';
+import { ReportPrintMenu } from '@/shared/components/ReportPrintMenu';
+import { buildReportTableExcelRows, buildReportTablePrintHtml, type ReportTableInput } from '@/shared/lib/report-table-export';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { toast } from '@/shared/components/system-alert';
 
 export function TreasuryReportSection({
   report,
@@ -47,11 +52,46 @@ export function TreasuryReportSection({
   const values = [cashIn, cashOut, netCash, grossProfit, expenses, netProfit];
   const treasuryScope = treasuryFlowScopeLabel(report?.treasury ? 'treasury_transactions' : 'general_ledger', rangeDays);
 
+  // INV-REPORT-PRINT-EXPORT-PARITY: the displayed metrics, as shown.
+  const treasuryTable = (): ReportTableInput => ({
+    headers: ['المؤشر', 'القيمة'],
+    rows: [
+      ['إجمالي الداخل', cashIn],
+      ['إجمالي الخارج', cashOut],
+      ['صافي حركة النقدية', netCash],
+      ['مجمل الربح', grossProfit],
+      ['المصروفات', expenses],
+      ['منها: المصروفات المسجلة', recordedExpensesTotal],
+      [`منها: ${operatingMaterialsLabel}`, operatingMaterialsTotal],
+      ['صافي الربح', netProfit],
+      ['هامش الربح', formatPercent(grossMarginPercent)],
+      ...operatingSignalRows.map((row) => [row.label, row.value] as [string, string]),
+    ],
+    metaLines: [treasuryScope, report?.range ? `الفترة: ${report.range.from} إلى ${report.range.to}` : ''],
+  });
+  const handlePrint = () => {
+    try {
+      printHtmlDocument('الخزنة والربحية', buildReportTablePrintHtml(treasuryTable()), { pageSize: 'A4' });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    }
+  };
+  const handleExport = () => {
+    const table = treasuryTable();
+    downloadExcelFile('الخزنة_والربحية.xlsx', table.headers, buildReportTableExcelRows(table));
+  };
+
   return (
     <QueryCard
       title={t('reports.sections.treasury_report_section.s0', "الخزنة والربحية")}
       description={t('reports.sections.treasury_report_section.s1', "قراءة مركزة لحركة النقدية والبنك وصافي الربح في تبويب مستقل.")}
-      actions={<span className="nav-pill">{t('reports.sections.treasury_report_section.s2', "الخزنة والربحية")}</span>}
+      actions={(
+        <div className="actions compact-actions">
+          <Button variant="secondary" onClick={handleExport} disabled={!report || cardsLoading}>تصدير Excel</Button>
+          <ReportPrintMenu onPrintA4={handlePrint} disabled={!report || cardsLoading} />
+          <span className="nav-pill">{t('reports.sections.treasury_report_section.s2', "الخزنة والربحية")}</span>
+        </div>
+      )}
       isLoading={reportQuery.isLoading}
       isError={reportQuery.isError}
       error={reportQuery.error}

@@ -18,6 +18,10 @@ import { LedgerPushPayrollModal } from './van-financial-ledger/ledger-push-payro
 import { LedgerLinkRepModal } from './van-financial-ledger/ledger-link-rep-modal';
 import { WaiversAuditModal } from './van-financial-ledger/WaiversAuditModal';
 import { QuarantineResolutionsPanel } from './van-financial-ledger/QuarantineResolutionsPanel';
+import { getEntryTypeBadge, getStatusBadge } from './van-financial-ledger/ledger-badges';
+import { buildReportTableExcelRows, buildReportTablePrintHtml, type ReportTableInput } from '@/shared/lib/report-table-export';
+import { downloadExcelFile, printHtmlDocument } from '@/lib/browser';
+import { toast } from '@/shared/components/system-alert';
 
 export function VanFinancialLedgerAdminTab() {
   const queryClient = useQueryClient();
@@ -223,6 +227,48 @@ export function VanFinancialLedgerAdminTab() {
     );
   };
 
+  // INV-REPORT-PRINT-EXPORT-PARITY (rep deficit): print/Excel of the
+  // filtered ledger exactly as shown — rep/status/period/search.
+  const ledgerTable = (): ReportTableInput => ({
+    headers: ['التاريخ', 'المندوب', 'النوع', 'المبلغ', 'الحالة', 'الرحلة', 'العربية', 'ملاحظات'],
+    rows: displayItems.map((it) => [
+      new Date(it.createdAt).toLocaleDateString('ar-EG'),
+      it.repName || '',
+      getEntryTypeBadge(it.entryType).label,
+      Number(it.amount || 0),
+      getStatusBadge(it.status, it.settlementMethod, it.receiptVoucherNo, false).label,
+      it.tripId ? `#${it.tripId}` : '',
+      it.vehiclePlate || '',
+      it.notes || '',
+    ]),
+    metaLines: [
+      `المندوب: ${selectedRepId ? allReps.find((rep) => String(rep.id) === selectedRepId)?.name || selectedRepId : 'كل المناديب'}`,
+      dateFrom || dateTo ? `الفترة: ${dateFrom || '—'} إلى ${dateTo || '—'}` : '',
+      searchTerm.trim() ? `بحث: ${searchTerm.trim()}` : '',
+      `عدد البنود: ${displayItems.length}`,
+      `عجز معلق: ${summary.totalPendingShortages} · مُعفى: ${summary.totalWaivedShortages} · مرحل للرواتب: ${summary.totalPushedToPayroll}`,
+    ],
+    totalsRow: displayItems.length
+      ? ['الإجمالي', '', '', Math.round(displayItems.reduce((total, it) => total + Number(it.amount || 0), 0) * 100) / 100, '', '', '', '']
+      : null,
+  });
+
+  const handlePrintLedger = () => {
+    try {
+      printHtmlDocument('دفتر المندوب المالي — العجز والتسويات', buildReportTablePrintHtml(ledgerTable()), {
+        pageSize: 'A4',
+        orientation: 'landscape',
+      });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'فشلت الطباعة');
+    }
+  };
+
+  const handleExportLedger = () => {
+    const table = ledgerTable();
+    downloadExcelFile(`دفتر_المندوب_المالي_${todayLocalDateKey()}.xlsx`, table.headers, buildReportTableExcelRows(table));
+  };
+
 
   return (
     <div
@@ -240,7 +286,43 @@ export function VanFinancialLedgerAdminTab() {
       <LedgerKpiCards summary={summary} isUnknown={isLoading || isError} />
       <QuarantineResolutionsPanel />
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={handlePrintLedger}
+          disabled={isLoading || isError}
+          style={{
+            height: '32px',
+            padding: '0 12px',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            backgroundColor: '#ffffff',
+            color: '#1e293b',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          طباعة
+        </button>
+        <button
+          type="button"
+          onClick={handleExportLedger}
+          disabled={isLoading || isError}
+          style={{
+            height: '32px',
+            padding: '0 12px',
+            borderRadius: '8px',
+            border: '1px solid #170e5e',
+            backgroundColor: '#170e5e',
+            color: '#ffffff',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          تصدير Excel
+        </button>
         <button
           type="button"
           onClick={() => setIsWaiversAuditOpen(true)}

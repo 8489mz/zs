@@ -279,6 +279,7 @@ export interface VanReportExport {
   custody?: VanReportCustodyRow[];
   tabName: string;
   range: VanReportRange;
+  truncated?: boolean;
 }
 
 // Raw wire shapes: the tab endpoint nests paging under `pagination`
@@ -302,6 +303,7 @@ interface VanReportExportWire {
   tab?: { name: string; rows: Array<Record<string, string | number | boolean | null>>; custody?: VanReportCustodyRow[] };
   tabName?: string;
   range: VanReportRange;
+  truncated?: boolean;
 }
 
 function buildParams(query: VanReportQuery): URLSearchParams {
@@ -373,6 +375,7 @@ export const vanReportsApi = {
       custody: wire.tab?.custody,
       tabName: wire.tabName || tab,
       range: wire.range,
+      truncated: wire.truncated === true,
     };
   },
 };

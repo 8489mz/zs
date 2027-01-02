@@ -12,6 +12,8 @@ import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type InventoryValueItem } from '@/features/accounting/api/accounting.api';
 import { catalogApi } from '@/lib/api/catalog';
+import { ReportPrintExportActions } from '@/shared/components/ReportPrintExportActions';
+
 
 function statusLabel(status: InventoryValueItem['status']) {
   if (status === 'negative_stock') return 'مخزون بالسالب';
@@ -74,7 +76,25 @@ export function AccountingInventoryValuePage() {
   return (
     <div className="page-stack page-shell" dir="rtl">
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px' }}>
-        <PageHeader title={t('accounting.accounting_inventory_value_page.s0', "قيمة المخزون")} description={t('accounting.accounting_inventory_value_page.s1', "تقرير مبسط يوضح قيمة البضاعة الموجودة حاليًا وتوزيعها على الأصناف.")} />
+        <PageHeader title={t('accounting.accounting_inventory_value_page.s0', "قيمة المخزون")} description={t('accounting.accounting_inventory_value_page.s1', "تقرير مبسط يوضح قيمة البضاعة الموجودة حاليًا وتوزيعها على الأصناف.")} actions={(
+          <ReportPrintExportActions
+            title="قيمة المخزون"
+            filename="قيمة_المخزون.xlsx"
+            disabled={!totals}
+            landscape
+            table={() => ({
+              headers: ['الصنف', 'الباركود', 'التصنيف', 'المورد', 'الكمية الحالية', 'تكلفة الوحدة', 'قيمة المخزون', 'سعر البيع', 'قيمة البيع التقديرية', 'الحالة'],
+              rows: rows.map((row) => [row.productName || '', row.barcode || '', row.categoryName || '', row.supplierName || '', row.quantityOnHand, row.unitCost, row.inventoryValue, row.unitRetailPrice, row.retailPotentialValue, statusLabel(row.status)]),
+              metaLines: [
+                appliedSearch ? `بحث: ${appliedSearch}` : '',
+                appliedLowStockOnly ? 'قليلة المخزون فقط' : '',
+                appliedZeroStockOnly ? 'المنتهية فقط' : '',
+                `عدد الأصناف: ${rows.length}`,
+              ],
+              totalsRow: totals ? ['الإجمالي', '', '', '', '', '', Number(totals.totalInventoryValue || 0), '', Number(totals.totalRetailPotentialValue || 0), ''] : null,
+            })}
+          />
+        )} />
 
         <FormSection title={t('accounting.accounting_inventory_value_page.s2', "فلاتر التقرير")}>
         <div className="grid-3" style={{ alignItems: 'end' }}>

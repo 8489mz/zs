@@ -11,6 +11,8 @@ import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi } from '@/features/accounting/api/accounting.api';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
+import { ReportPrintExportActions } from '@/shared/components/ReportPrintExportActions';
+
 
 function sourceLabel(sourceType: string) {
   if (sourceType === 'sale') return 'بيع';
@@ -56,7 +58,23 @@ export function AccountingCashMovementPage() {
   return (
     <div className="page-stack page-shell" dir="rtl">
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px' }}>
-        <PageHeader title={t('accounting.accounting_cash_movement_page.s0', "حركة الخزنة والبنك")} description={t('accounting.accounting_cash_movement_page.s1', "تقرير مبسط يوضح الداخل والخارج وصافي حركة النقدية خلال الفترة.")} />
+        <PageHeader title={t('accounting.accounting_cash_movement_page.s0', "حركة الخزنة والبنك")} description={t('accounting.accounting_cash_movement_page.s1', "تقرير مبسط يوضح الداخل والخارج وصافي حركة النقدية خلال الفترة.")} actions={(
+          <ReportPrintExportActions
+            title="حركة الخزنة والبنك"
+            filename="حركة_الخزنة_والبنك.xlsx"
+            disabled={!totals}
+            landscape
+            table={() => ({
+              headers: ['القسم', 'كود الحساب / نوع الحركة', 'الاسم', 'إجمالي الداخل', 'إجمالي الخارج', 'الصافي'],
+              rows: [
+                ...accounts.map((row) => ['حسب الحساب', row.accountCode, row.accountNameAr || '', Number(row.debit || 0), Number(row.credit || 0), Number(row.net || 0)]),
+                ...sources.map((row) => ['حسب نوع الحركة', sourceLabel(row.sourceType), '', Number(row.debit || 0), Number(row.credit || 0), Number(row.net || 0)]),
+              ],
+              metaLines: [appliedDateFrom || appliedDateTo ? `الفترة: ${appliedDateFrom || '—'} إلى ${appliedDateTo || '—'}` : 'كل الفترة'],
+              totalsRow: totals ? ['الإجمالي', '', '', Number(totals.totalIn || 0), Number(totals.totalOut || 0), Number(totals.netMovement || 0)] : null,
+            })}
+          />
+        )} />
 
         <FormSection title={t('accounting.accounting_cash_movement_page.s2', "فلاتر التقرير")}>
         <div className="grid-2" style={{ alignItems: 'end' }}>

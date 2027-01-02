@@ -11,6 +11,8 @@ import { formatCurrency } from '@/lib/format';
 import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type PayableRow, type ReceivableRow } from '@/features/accounting/api/accounting.api';
+import { ReportPrintExportActions } from '@/shared/components/ReportPrintExportActions';
+
 
 function formatDate(value: string) {
   if (!value) return '—';
@@ -58,6 +60,22 @@ export function AccountingReceivablesPayablesPage() {
         <PageHeader
           title={t('accounting.accounting_receivables_payables_page.s0', "الذمم والمستحقات")}
           description={t('accounting.accounting_receivables_payables_page.s1', "نظرة مبسطة على المبالغ المستحقة من العملاء والمبالغ المستحقة للموردين.")}
+          actions={(
+            <ReportPrintExportActions
+              title="الذمم والمستحقات"
+              filename="الذمم_والمستحقات.xlsx"
+              disabled={!totals}
+              landscape
+              table={() => ({
+                headers: ['النوع', 'الاسم', 'الهاتف', 'المبلغ المستحق', 'آخر حركة'],
+                rows: [
+                  ...customers.map((row) => ['عميل عليه مبلغ', row.customerName || '', row.phone || '', Number(row.balance || 0), formatDate(row.lastMovementDate)]),
+                  ...suppliers.map((row) => ['مورد له مستحق', row.supplierName || '', row.phone || '', Number(row.balance || 0), formatDate(row.lastMovementDate)]),
+                ],
+                metaLines: [appliedDateTo ? `حتى تاريخ: ${appliedDateTo}` : 'حتى الآن'],
+              })}
+            />
+          )}
         />
 
         <FormSection title={t('accounting.accounting_receivables_payables_page.s2', "فلاتر التقرير")}>
