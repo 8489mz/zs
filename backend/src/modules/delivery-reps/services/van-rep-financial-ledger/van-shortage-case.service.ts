@@ -178,7 +178,6 @@ export class VanShortageCaseService {
           sql<number>`cast(coalesce(vt.loaded_amount, 0) as numeric)`.as('loadedAmount'),
           sql<number>`cast(coalesce(vt.sales_amount, 0) as numeric)`.as('salesAmount'),
           sql<number>`cast(coalesce(vt.cash_collected, 0) as numeric)`.as('cashCollected'),
-          sql<number>`cast(coalesce(vt.actual_cash_received, 0) as numeric)`.as('actualCashReceived'),
           sql<number>`cast(coalesce(vt.credit_sales, 0) as numeric)`.as('creditSales'),
           sql<number>`cast(coalesce(vt.returns_amount, 0) as numeric)`.as('returnsAmount'),
           sql<number>`cast(coalesce(vt.cash_refunds, 0) as numeric)`.as('cashRefunds'),
@@ -267,9 +266,9 @@ export class VanShortageCaseService {
           .selectFrom('van_trip_expenses')
           .select([
             'id',
-            'category',
+            'expense_type as category',
             sql<number>`cast(coalesce(amount, 0) as numeric)`.as('amount'),
-            'description',
+            'notes as description',
             'created_at as createdAt',
           ])
           .where('tenant_id', '=', tenantId)
@@ -329,14 +328,13 @@ export class VanShortageCaseService {
       .filter((ret) => String(ret.status || '') !== 'rejected' && String(ret.refundMethod || '') === 'cash')
       .reduce((sum, ret) => sum + Number(ret.totalAmount || 0), 0);
 
-    // Counted cash: prefer trip.actualCashReceived when stored, else expected - shortage.
+    // Counted cash is not persisted on van_sales_trips (no actual_cash_received
+    // column): derive it as expected counter minus the shortage item amount.
     const tripExpectedCounter = trip ? r(Number(trip.cashCollected || 0) - totalExpenses) : 0;
     const countedCashFromTrip =
-      trip && Number(trip.actualCashReceived || 0) > 0
-        ? Number(trip.actualCashReceived)
-        : trip && itemRow.entryType === 'cash_shortage'
-          ? Math.max(0, tripExpectedCounter - itemAmount)
-          : tripExpectedCounter;
+      trip && itemRow.entryType === 'cash_shortage'
+        ? Math.max(0, tripExpectedCounter - itemAmount)
+        : tripExpectedCounter;
 
     const equation = buildShortageCashEquation(
       {
@@ -492,13 +490,13 @@ export class VanShortageCaseService {
     const payrollAdjustment = await this.anyDb
       .selectFrom('hr_employee_adjustments as adj')
       .leftJoin('hr_payroll_runs as pr', (j: any) =>
-        j.onRef('pr.id', '=', 'adj.payroll_run_id').onRef('pr.tenant_id', '=', 'adj.tenant_id'),
+        j.onRef('pr.id', '=', 'adj.applied_in_run_id').onRef('pr.tenant_id', '=', 'adj.tenant_id'),
       )
       .select([
         'adj.id',
         'adj.status',
         sql<number>`cast(coalesce(adj.amount, 0) as numeric)`.as('amount'),
-        'adj.payroll_run_id as payrollRunId',
+        'adj.applied_in_run_id as payrollRunId',
         'pr.period_month as periodMonth',
         'pr.status as payrollRunStatus',
         'adj.created_at as createdAt',
@@ -512,7 +510,9 @@ export class VanShortageCaseService {
     // Related audit logs (best-effort scoped lookup).
     const auditLogs = await this.anyDb
       .selectFrom('audit_logs as al')
-      .leftJoin('users as u', (j: any) => j.onRef('u.id', '=', 'al.user_id').onRef('u.tenant_id', '=', 'al.tenant_id'))
+      .leftJoin('users as u', (j: any) =>
+        j.onRef('u.id', '=', 'al.created_by').onRef('u.tenant_id', '=', 'al.tenant_id'),
+      )
       .select([
         'al.id',
         'al.action',

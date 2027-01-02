@@ -50,4 +50,21 @@ const shortageCase = read(
 );
 assert.ok(!shortageCase.includes('vt.settled_at'), 'van_sales_trips has no settled_at column');
 assert.ok(shortageCase.includes("'vt.closed_at as settledAt'"), 'shortage case reads trip closed_at as settledAt');
+// INV-VAN-SHORTAGE-CASE-REAL-COLUMNS: every vt.<col> the shortage case
+// queries must exist on VanSalesTripTable (settled_at 2026-12-31 and
+// actual_cash_received 2027-01-02 was a phantom column -> live 500;
+// vt.notes is real (migration 0045) and declared on the type).
+const dbTypes = read('backend/src/database/database.types.ts');
+const tripIface = dbTypes.match(/export interface VanSalesTripTable \{([\s\S]*?)\n\}/)?.[1] || '';
+const tripCols = new Set([...tripIface.matchAll(/^ {2}(\w+)[?:]/gm)].map((m) => m[1]));
+assert.ok(tripCols.size > 20, 'VanSalesTripTable parsed');
+for (const m of shortageCase.matchAll(/\bvt\.(\w+)/g)) {
+  assert.ok(tripCols.has(m[1]), `shortage case queries phantom van_sales_trips column vt.${m[1]}`);
+}
+assert.ok(!shortageCase.includes('al.user_id'), 'audit_logs actor column is created_by, not user_id');
+assert.ok(shortageCase.includes("'al.created_by'"), 'shortage case joins audit actor via created_by');
+assert.ok(!shortageCase.includes('adj.payroll_run_id'), 'hr_employee_adjustments run link is applied_in_run_id');
+assert.ok(shortageCase.includes('adj.applied_in_run_id'), 'shortage case reads applied_in_run_id');
+assert.ok(shortageCase.includes("'expense_type as category'"), 'van_trip_expenses category column is expense_type');
+assert.ok(shortageCase.includes("'notes as description'"), 'van_trip_expenses description column is notes');
 console.log('sale-cancel-password: all cases passed');
