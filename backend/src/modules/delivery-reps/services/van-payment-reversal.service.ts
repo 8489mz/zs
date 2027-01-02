@@ -523,7 +523,7 @@ export class VanPaymentReversalService {
    * - When crossing cash <-> electronic, updates van_sales_trips counters, posts an immutable
    *   GL reclassification journal (Dr Bank 1120 / Cr Rep Custody 1130 or mirror), and writes
    *   the matching bank treasury_transactions row so TREASURY_GL_RECONCILIATION stays zero-drift.
-   * - Admin/super_admin may execute directly; other supervisors confirm via supervisorPassword.
+   * - Supervisor password + reason required for everyone, admins included (2027-01-02).
    */
   async reclassifyFieldCollectionChannel(
     tenantId: string,
@@ -541,19 +541,13 @@ export class VanPaymentReversalService {
     if (reason.length < 3) {
       throw new AppError('سبب تغيير قناة التحصيل إجباري — اكتب سبباً واضحاً', 'RECLASSIFY_REASON_REQUIRED', 400);
     }
-    let actorLabel = auth.username || String(auth.userId || '');
-    const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
-    if (!isAdmin || String(payload.supervisorPassword || '').trim()) {
-      if (!String(payload.supervisorPassword || '').trim()) {
-        throw new AppError(
-          'يرجى إدخال كلمة مرور المشرف لتأكيد تغيير قناة التحصيل',
-          'SUPERVISOR_PASSWORD_REQUIRED',
-          400,
-        );
-      }
-      const authorized = await authorizeManagerSecret(this.db, auth, payload.supervisorPassword!);
-      actorLabel = authorized.authorizedByName;
+    // Mahmoud order 2027-01-02: supervisor password + reason for EVERY
+    // channel reclassification, admins included — no silent bypass.
+    if (!String(payload.supervisorPassword || '').trim()) {
+      throw new AppError('يرجى إدخال كلمة مرور المشرف لتأكيد تغيير قناة التحصيل', 'SUPERVISOR_PASSWORD_REQUIRED', 400);
     }
+    const authorized = await authorizeManagerSecret(this.db, auth, payload.supervisorPassword!);
+    const actorLabel = authorized.authorizedByName;
 
     const toTreasuryChannel = (ch: string): TreasuryPaymentChannel =>
       ch === 'instapay' ? 'instapay' : ch === 'vodafone_cash' || ch === 'wallet' ? 'wallet' : 'bank';

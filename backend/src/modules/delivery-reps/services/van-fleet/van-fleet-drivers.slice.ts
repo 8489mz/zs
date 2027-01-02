@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { deriveFleetVehicleStatus } from '../van-common.util';
+import { deactivateOrphanVanLocationIfClean } from '../van-orphan-location.helper';
 
 export class VanFleetDriversSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -79,12 +80,50 @@ export class VanFleetDriversSlice {
       .executeTakeFirst();
 
     if (vehicle) {
+      // INV-VAN-DUPLICATE-WAREHOUSE-CLEANUP: a shift assignment must not
+      // strand the rep's loaded warehouse by repointing him at the fleet
+      // warehouse. The rep's existing location wins, the vehicle adopts
+      // it, and the clean orphan is deactivated (strict, fail-closed).
+      const rep = await this.anyDb
+        .selectFrom('delivery_representatives')
+        .select(['van_location_id'])
+        .where('id', '=', payload.repId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      const repLocationId = rep?.van_location_id ? Number(rep.van_location_id) : null;
+      const vehicleLocationId = vehicle.van_location_id ? Number(vehicle.van_location_id) : null;
+      let effectiveLocationId = repLocationId ?? vehicleLocationId;
+      const otherAssignedRep = vehicle.assigned_rep_id && Number(vehicle.assigned_rep_id) !== Number(payload.repId);
+      const openTripOnVehicle = vehicleLocationId
+        ? await this.anyDb
+            .selectFrom('van_sales_trips')
+            .select(['id'])
+            .where('tenant_id', '=', tenantId)
+            .where('van_location_id', '=', vehicleLocationId)
+            .where('status', '=', 'open')
+            .executeTakeFirst()
+            .catch(() => null)
+        : null;
+      // Never hijack the vehicle pointer from another assigned rep or an
+      // open trip (two phones, one vehicle): adoption only when free.
+      if (repLocationId && repLocationId !== vehicleLocationId && !otherAssignedRep && !openTripOnVehicle) {
+        effectiveLocationId = repLocationId;
+        await this.anyDb
+          .updateTable('fleet_vehicles')
+          .set({ van_location_id: effectiveLocationId, updated_at: sql`NOW()` })
+          .where('id', '=', payload.vehicleId)
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        if (vehicleLocationId) {
+          await deactivateOrphanVanLocationIfClean(this.anyDb, tenantId, vehicleLocationId);
+        }
+      }
       await this.anyDb
         .updateTable('delivery_representatives')
         .set({
           vehicle_plate: vehicle.plate_number,
           is_van_rep: true,
-          van_location_id: vehicle.van_location_id || undefined,
+          van_location_id: effectiveLocationId || undefined,
           updated_at: sql`NOW()`,
         })
         .where('id', '=', payload.repId)

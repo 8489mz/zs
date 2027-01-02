@@ -58,6 +58,7 @@ import { VanPaymentReversalService } from '../../src/modules/delivery-reps/servi
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 import { AuditService } from '../../src/core/audit/audit.service';
 import { roundMoney } from '../../src/modules/accounting/engines/money-minor-units.engine';
+import { cleanupDuplicateVanLocations } from '../../src/modules/delivery-reps/services/van-orphan-location.helper';
 
 const TENANT = 't-tr-gov';
 const ACCOUNT = 'a-tr-gov';
@@ -183,10 +184,10 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, van_trip_id bigint, branch_id bigint, location_id bigint, amount numeric, payment_channel text DEFAULT 'cash', transfer_reference text, transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, note text, created_by bigint, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, branch_id bigint);
-    CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, current_odometer numeric);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, branch_id bigint, van_location_id bigint);
+    CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, current_odometer numeric, van_location_id bigint);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, stock_qty numeric DEFAULT 0, is_active boolean DEFAULT true);
-    CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0);
+    CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0);
     CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, location_id bigint, qty numeric DEFAULT 0, movement_type text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE sales (
       id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint,
@@ -236,7 +237,9 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   await sql`INSERT INTO delivery_representatives (id, tenant_id, account_id, name, branch_id) VALUES (4, ${TENANT}, ${ACCOUNT}, 'محمود', 1)`.execute(
     db,
   );
-  await sql`INSERT INTO settings (tenant_id, key, value) VALUES (${TENANT}, 'currency', '"EGP"')`.execute(db);
+  await sql`INSERT INTO settings (tenant_id, key, value) VALUES (${TENANT}, 'currency', '"EGP"'), (${TENANT}, 'managerPin', '"2468"')`.execute(
+    db,
+  );
   await sql`INSERT INTO currency_exchange_rates (tenant_id, currency_code, exchange_rate, is_base) VALUES (${TENANT}, 'EGP', 1, true)`.execute(
     db,
   );
@@ -602,6 +605,77 @@ async function main(): Promise<void> {
       assert.equal(reconTt.length, 1);
       assert.equal(Number(reconTt[0].amount), -500);
       assert.equal(Number(reconTt[0].chart_account_id), safeId);
+
+      // 4f. INV-OWNER-DRAWINGS-RETAINED-AND-SOURCE-BALANCES: prior-years profit
+      // (unclosed P&L 10000 + retained 3200 credit 2000) beside current-year
+      // profit 5000; remainder after 3300 drawings 1900 stays positive, and the
+      // actor open shift carries its live expected cash for the source cards.
+      const retainedId = await accountIdByCode(db, '3200');
+      const priorYearDate = new Date(`${new Date().getFullYear() - 1}-06-15T12:00:00Z`);
+      await posting.postDomainJournal(db, {
+        sourceType: 'opening_balance',
+        sourceId: 2,
+        tenantId: TENANT,
+        accountId: ACCOUNT,
+        entryDate: priorYearDate,
+        description: 'prior year profit 10000 + retained 2000',
+        createdBy: 1,
+        lines: [
+          { accountId: safeId, description: 'safe', debit: 12000, credit: 0, partnerType: 'none', partnerId: null },
+          { accountId: revId, description: 'prior rev', debit: 0, credit: 10000, partnerType: 'none', partnerId: null },
+          {
+            accountId: retainedId,
+            description: 'retained',
+            debit: 0,
+            credit: 2000,
+            partnerType: 'none',
+            partnerId: null,
+          },
+        ],
+      });
+      const listed: any = await treasury.listOwnerDrawings({ page: 1, pageSize: 15 }, adminAuth);
+      assert.equal(listed.summary.priorYearsProfit, 12000, 'prior unclosed P&L + retained 3200 counted once');
+      assert.equal(listed.summary.currentYearNetProfit, 4800, '5000 revenue minus 200 cash-short expense');
+      assert.equal(listed.summary.totalAvailableProfit, 16800);
+      assert.equal(listed.summary.equityAccountBalance, 1900);
+      assert.equal(listed.summary.remainingAfterDrawings, 14900, 'withdrawing prior profit never reads negative');
+      assert.equal(listed.actorOpenShift.expectedCash, 600, 'drawer source balance = live expected cash');
+
+      // 4g. Closed prior year: P&L zeroed into 3200 and 3300 drawings closed
+      // into 3200 — prior profit counted once, remainder unchanged.
+      const equity3300Id = await accountIdByCode(db, '3300');
+      await posting.postDomainJournal(db, {
+        sourceType: 'opening_balance', // simulates fiscal closing legs
+        sourceId: 3,
+        tenantId: TENANT,
+        accountId: ACCOUNT,
+        entryDate: new Date(`${new Date().getFullYear() - 1}-12-31T12:00:00Z`),
+        description: 'close prior P&L and drawings into retained',
+        createdBy: 1,
+        lines: [
+          { accountId: revId, description: 'close rev', debit: 10000, credit: 0, partnerType: 'none', partnerId: null },
+          {
+            accountId: retainedId,
+            description: 'retained',
+            debit: 0,
+            credit: 8100,
+            partnerType: 'none',
+            partnerId: null,
+          },
+          {
+            accountId: equity3300Id,
+            description: 'close drawings',
+            debit: 0,
+            credit: 1900,
+            partnerType: 'none',
+            partnerId: null,
+          },
+        ],
+      });
+      const listedClosed: any = await treasury.listOwnerDrawings({ page: 1, pageSize: 15 }, adminAuth);
+      assert.equal(listedClosed.summary.priorYearsProfit, 10100, 'closed: 3200 net of closed drawings, P&L zero');
+      assert.equal(listedClosed.summary.equityAccountBalance, 0);
+      assert.equal(listedClosed.summary.remainingAfterDrawings, 14900, 'remainder identical before/after closing');
     } finally {
       await db.destroy();
     }
@@ -628,6 +702,18 @@ async function main(): Promise<void> {
         VALUES (301, ${TENANT}, ${ACCOUNT}, 50, 4, 3, 600, 'cash')
       `.execute(db);
 
+      await assert.rejects(
+        () =>
+          revSvc.reclassifyFieldCollectionChannel(
+            TENANT,
+            ACCOUNT,
+            301,
+            { newChannel: 'instapay', reason: 'من غير كلمة مرور' },
+            adminAuth,
+          ),
+        (err: any) => err?.code === 'SUPERVISOR_PASSWORD_REQUIRED',
+        'admin without supervisor password refused',
+      );
       const res = await revSvc.reclassifyFieldCollectionChannel(
         TENANT,
         ACCOUNT,
@@ -636,6 +722,7 @@ async function main(): Promise<void> {
           newChannel: 'instapay',
           transferReference: 'IP-2026-88',
           reason: 'المندوب اختار كاش بالخطأ والتحويل إنستاباي',
+          supervisorPassword: '2468',
         },
         adminAuth,
       );
@@ -669,7 +756,7 @@ async function main(): Promise<void> {
             TENANT,
             ACCOUNT,
             301,
-            { newChannel: 'cash', reason: 'محاولة بعد الإغلاق' },
+            { newChannel: 'cash', reason: 'محاولة بعد الإغلاق', supervisorPassword: '2468' },
             adminAuth,
           ),
         (err: any) => err?.code === 'TRIP_ALREADY_SETTLED',
@@ -846,6 +933,18 @@ async function main(): Promise<void> {
         ],
       });
 
+      await assert.rejects(
+        () =>
+          revSvc.reclassifyFieldSaleChannel(
+            TENANT,
+            ACCOUNT,
+            801,
+            { newChannel: 'instapay', reason: 'من غير كلمة مرور' },
+            adminAuth,
+          ),
+        (err: any) => err?.code === 'SUPERVISOR_PASSWORD_REQUIRED',
+        'sale reclassify admin without supervisor password refused',
+      );
       // 8a. Cash -> InstaPay on open trip
       const toInstapay = await revSvc.reclassifyFieldSaleChannel(
         TENANT,
@@ -855,6 +954,7 @@ async function main(): Promise<void> {
           newChannel: 'instapay',
           transferReference: 'IP-SALE-801',
           reason: 'المندوب أصدرها كاش بالخطأ والتحويل وصل إنستاباي',
+          supervisorPassword: '2468',
         },
         adminAuth,
       );
@@ -917,7 +1017,7 @@ async function main(): Promise<void> {
             TENANT,
             ACCOUNT,
             802,
-            { newChannel: 'instapay', reason: 'محاولة على فاتورة آجل' },
+            { newChannel: 'instapay', reason: 'محاولة على فاتورة آجل', supervisorPassword: '2468' },
             adminAuth,
           ),
         (err: any) => err?.code === 'SALE_CHANNEL_RECLASSIFY_UNSUPPORTED',
@@ -928,7 +1028,7 @@ async function main(): Promise<void> {
         TENANT,
         ACCOUNT,
         801,
-        { newChannel: 'cash', reason: 'إرجاعها كاش بعد التحقق' },
+        { newChannel: 'cash', reason: 'إرجاعها كاش بعد التحقق', supervisorPassword: '2468' },
         adminAuth,
       );
       const spAfterCash = await db.selectFrom('sale_payments').select(['id']).where('sale_id', '=', 801).execute();
@@ -941,7 +1041,7 @@ async function main(): Promise<void> {
             TENANT,
             ACCOUNT,
             801,
-            { newChannel: 'instapay', reason: 'محاولة بعد تقديم الرحلة' },
+            { newChannel: 'instapay', reason: 'محاولة بعد تقديم الرحلة', supervisorPassword: '2468' },
             adminAuth,
           ),
         (err: any) => err?.code === 'TRIP_ALREADY_SETTLED',
@@ -954,7 +1054,7 @@ async function main(): Promise<void> {
             TENANT,
             ACCOUNT,
             801,
-            { newChannel: 'instapay', reason: 'محاولة بعد تصفية الرحلة' },
+            { newChannel: 'instapay', reason: 'محاولة بعد تصفية الرحلة', supervisorPassword: '2468' },
             adminAuth,
           ),
         (err: any) => err?.code === 'TRIP_ALREADY_SETTLED',
@@ -965,6 +1065,47 @@ async function main(): Promise<void> {
     console.log(
       '  8. open-trip field SALE channel reclassification (cash <-> electronic + cancel + close lock) passed',
     );
+  }
+
+  // ── Test 9: INV-VAN-DUPLICATE-WAREHOUSE-CLEANUP ──
+  {
+    const { db } = await makeDb();
+    try {
+      // clean orphan duplicate (no pointer/stock/history) + dirty ones
+      await sql`INSERT INTO stock_locations (id, tenant_id, account_id, branch_id, name, code, location_type) VALUES
+        (31, ${TENANT}, ${ACCOUNT}, 1, 'سيارة فان (1961)', 'VAN-CAR-OLD', 'van_stock'),
+        (32, ${TENANT}, ${ACCOUNT}, 1, 'سيارة مندوب محمود (1961)', 'VAN_4', 'van_stock'),
+        (33, ${TENANT}, ${ACCOUNT}, 1, 'سيارة فان (9471)', 'VAN-CAR-STOCK', 'van_stock'),
+        (34, ${TENANT}, ${ACCOUNT}, 1, 'سيارة فان (5555)', 'VAN-CAR-TRIP', 'van_stock')`.execute(db);
+      await sql`UPDATE delivery_representatives SET van_location_id = 32 WHERE id = 4 AND tenant_id = ${TENANT}`.execute(
+        db,
+      );
+      await sql`INSERT INTO product_location_stock (tenant_id, account_id, product_id, branch_id, location_id, qty) VALUES (${TENANT}, ${ACCOUNT}, 1, 1, 33, 5)`.execute(
+        db,
+      );
+      await sql`INSERT INTO van_sales_trips (id, tenant_id, account_id, rep_id, van_location_id, source_warehouse_id, status, settlement_status) VALUES (9, ${TENANT}, ${ACCOUNT}, 4, 34, 20, 'settled', 'settled')`.execute(
+        db,
+      );
+      const cleaned = await cleanupDuplicateVanLocations(db as any, TENANT);
+      assert.equal(cleaned, 1, 'only the clean orphan deactivated');
+      const locs = await sql<{
+        id: number;
+        is_active: boolean;
+      }>`SELECT id, is_active FROM stock_locations WHERE id IN (31,32,33,34) ORDER BY id`.execute(db);
+      assert.deepEqual(
+        locs.rows.map((r) => [Number(r.id), r.is_active]),
+        [
+          [31, false],
+          [32, true],
+          [33, true],
+          [34, true],
+        ],
+        'pointed/stocked/trip-history warehouses untouched',
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log('  9. duplicate van warehouse cleanup (clean only) passed');
   }
 
   console.log('treasury-drawings-recon-van-cash-routing spec passed');

@@ -3,6 +3,7 @@ import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { FLEET_VEHICLE_STATUSES, deriveFleetVehicleStatus } from '../van-common.util';
 import { syncVehiclePlateRename } from './van-fleet-plate-sync.helper';
+import { deactivateOrphanVanLocationIfClean } from '../van-orphan-location.helper';
 
 export class VanFleetVehiclesSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -227,38 +228,16 @@ export class VanFleetVehiclesSlice {
         const orphanId = effectiveLocationId;
         effectiveLocationId = repLocationId;
         if (orphanId) {
-          const orphanTrips = await trxAny
-            .selectFrom('van_sales_trips')
-            .select(['id'])
+          // Strict fail-closed cleanup: only a provably empty, unreferenced
+          // orphan is deactivated (the vehicle pointer moves below first
+          // in the same transaction, so clear it before the check).
+          await trxAny
+            .updateTable('fleet_vehicles')
+            .set({ van_location_id: effectiveLocationId, updated_at: sql`NOW()` })
+            .where('id', '=', vehicle.id)
             .where('tenant_id', '=', tenantId)
-            .where('van_location_id', '=', orphanId)
-            .executeTakeFirst()
-            .catch(() => null);
-          const stockTable = await sql<{ reg: string | null }>`
-            SELECT to_regclass('product_location_stock')::text AS reg
-          `
-            .execute(trx)
-            .then((r: any) => r.rows?.[0]?.reg ?? null)
-            .catch(() => null);
-          const orphanStockQty = stockTable
-            ? await sql<{ qty: string | null }>`
-                SELECT COALESCE(SUM(qty), 0)::text AS qty
-                FROM product_location_stock
-                WHERE tenant_id = ${tenantId} AND location_id = ${orphanId}
-              `
-                .execute(trx)
-                .then((r) => Number(r.rows?.[0]?.qty || 0))
-                .catch(() => 0)
-            : 0;
-          if (!orphanTrips && !(orphanStockQty > 0)) {
-            await trxAny
-              .updateTable('stock_locations')
-              .set({ is_active: false })
-              .where('id', '=', orphanId)
-              .where('tenant_id', '=', tenantId)
-              .execute()
-              .catch(() => null);
-          }
+            .execute();
+          await deactivateOrphanVanLocationIfClean(trxAny, tenantId, orphanId);
         }
       }
     }

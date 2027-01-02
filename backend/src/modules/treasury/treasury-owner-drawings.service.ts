@@ -37,7 +37,7 @@ export class TreasuryOwnerDrawingsService {
     const currentYear = todayTenantDate(timezone).slice(0, 4);
     const yearStart = `${currentYear}-01-01`;
 
-    const [rowsRes, summaryRes, eqBalanceRes, netProfitRes, openShiftRow] = await Promise.all([
+    const [rowsRes, summaryRes, eqBalanceRes, netProfitRes, priorProfitRes, openShiftRow] = await Promise.all([
       sql<{
         id: number;
         direction: 'withdrawal' | 'injection';
@@ -106,9 +106,37 @@ export class TreasuryOwnerDrawingsService {
           AND COALESCE(j.source_type, '') NOT IN ('fiscal_year_closing', 'fiscal_year_reopen')
           AND j.entry_date >= ${yearStart}::date
       `.execute(this.deps.db),
+      // Prior-years undistributed profit: retained earnings 3200 (credit-positive,
+      // already net of any drawings closed into it at year-end) PLUS prior-years
+      // P&L not yet closed into 3200. Including fiscal_year_closing lines in the
+      // P&L leg zeroes it once closed, so closed profit is counted exactly once
+      // (in 3200) and unclosed profit exactly once (in P&L) — never double.
+      sql<{ prior_profit: string | number }>`
+        SELECT
+          COALESCE(SUM(CASE WHEN a.code = '3200' THEN l.credit - l.debit ELSE 0 END), 0)
+          + COALESCE(SUM(
+              CASE
+                WHEN a.account_type IN ('revenue', 'contra_revenue') THEN l.credit - l.debit
+                WHEN a.account_type IN ('expense', 'cogs', 'operating_expenses', 'contra_expense') THEN -(l.debit - l.credit)
+                ELSE 0
+              END
+            ), 0) AS prior_profit
+        FROM journal_entry_lines l
+        JOIN journal_entries j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id
+        JOIN accounting_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
+        WHERE l.tenant_id = ${scope.tenantId}
+          AND j.status = 'posted'
+          AND (
+            a.code = '3200'
+            OR (
+              j.entry_date < ${yearStart}::date
+              AND a.account_type IN ('revenue', 'contra_revenue', 'expense', 'cogs', 'operating_expenses', 'contra_expense')
+            )
+          )
+      `.execute(this.deps.db),
       this.deps.db
         .selectFrom('cashier_shifts')
-        .select(['id', 'doc_no'])
+        .select(['id', 'doc_no', 'expected_cash'])
         .where('tenant_id', '=', scope.tenantId)
         .where('opened_by', '=', auth.userId)
         .where('status', '=', 'open')
@@ -141,6 +169,25 @@ export class TreasuryOwnerDrawingsService {
     const ytdWithdrawals = this.deps.roundMoney(Number(sum?.ytd_withdrawals || 0), digits);
     const ytdInjections = this.deps.roundMoney(Number(sum?.ytd_injections || 0), digits);
 
+    const equityAccountBalance = this.deps.roundMoney(Number(eqBalanceRes.rows[0]?.net_debit || 0), digits);
+    const currentYearNetProfit = this.deps.roundMoney(Number(netProfitRes.rows[0]?.net_profit || 0), digits);
+    const priorYearsProfit = this.deps.roundMoney(Number(priorProfitRes.rows[0]?.prior_profit || 0), digits);
+    const totalAvailableProfit = this.deps.roundMoney(priorYearsProfit + currentYearNetProfit, digits);
+    // Remainder still available to withdraw: all-years profit minus the open
+    // 3300 debit balance (drawings already closed into 3200 are inside priorYearsProfit).
+    const remainingAfterDrawings = this.deps.roundMoney(totalAvailableProfit - equityAccountBalance, digits);
+    let actorShiftExpectedCash: number | null = null;
+    if (openShiftRow?.id) {
+      actorShiftExpectedCash = this.deps.roundMoney(
+        this.deps.cashDrawerService
+          ? await this.deps.cashDrawerService
+              .computeShiftExpectedCash(Number(openShiftRow.id), auth)
+              .catch(() => Number(openShiftRow.expected_cash || 0))
+          : Number(openShiftRow.expected_cash || 0),
+        digits,
+      );
+    }
+
     return {
       drawings: rows,
       pagination: {
@@ -158,12 +205,19 @@ export class TreasuryOwnerDrawingsService {
         currentYearWithdrawals: ytdWithdrawals,
         currentYearInjections: ytdInjections,
         currentYearNetDrawings: this.deps.roundMoney(ytdWithdrawals - ytdInjections, digits),
-        equityAccountBalance: this.deps.roundMoney(Number(eqBalanceRes.rows[0]?.net_debit || 0), digits),
-        currentYearNetProfit: this.deps.roundMoney(Number(netProfitRes.rows[0]?.net_profit || 0), digits),
+        equityAccountBalance,
+        currentYearNetProfit,
+        priorYearsProfit,
+        totalAvailableProfit,
+        remainingAfterDrawings,
         currentYear,
       },
       actorOpenShift: openShiftRow?.id
-        ? { id: Number(openShiftRow.id), docNo: String(openShiftRow.doc_no || `SHIFT-${openShiftRow.id}`) }
+        ? {
+            id: Number(openShiftRow.id),
+            docNo: String(openShiftRow.doc_no || `SHIFT-${openShiftRow.id}`),
+            expectedCash: actorShiftExpectedCash ?? 0,
+          }
         : null,
     };
   }

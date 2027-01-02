@@ -154,12 +154,21 @@ export async function getOrCreateVanLocation(
   if (rep.van_location_id) {
     const loc = await anyDb
       .selectFrom('stock_locations')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'is_active'])
       .where('id', '=', Number(rep.van_location_id))
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
     if (loc) {
+      // A cleaned duplicate must never operate while deactivated.
+      if (loc.is_active === false) {
+        await anyDb
+          .updateTable('stock_locations')
+          .set({ is_active: true })
+          .where('id', '=', Number(loc.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
+      }
       return { id: Number(loc.id), name: loc.name || `سيارة ${rep.name}` };
     }
   }
@@ -205,11 +214,19 @@ export async function getOrCreateVanLocation(
   if (adoptId) {
     const loc = await anyDb
       .selectFrom('stock_locations')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'is_active'])
       .where('id', '=', adoptId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     if (loc) {
+      if (loc.is_active === false) {
+        await anyDb
+          .updateTable('stock_locations')
+          .set({ is_active: true })
+          .where('id', '=', Number(loc.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
+      }
       await anyDb
         .updateTable('delivery_representatives')
         .set({ van_location_id: Number(loc.id), is_van_rep: true, updated_at: sql`NOW()` })

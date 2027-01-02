@@ -83,6 +83,8 @@ export class SettingsLists {
       .select(['l.id', 'l.name', 'l.code', 'l.branch_id', 'b.name as branch_name', 'l.is_active', 'l.location_type'])
       .where(this.tenantPredicate(actor, 'l'))
       .where('l.location_type', '!=', 'in_transit')
+      // Cleaned duplicate vehicle warehouses disappear from filters.
+      .where(sql<boolean>`NOT (l.location_type = 'van_stock' AND l.is_active = false)`)
       .orderBy('l.id', 'asc');
 
     if (isStorekeeperRestricted) {

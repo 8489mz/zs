@@ -5,7 +5,6 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/components/system-alert';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { useAuthStore } from '@/stores/auth-store';
 import { vanSalesApi } from '../api/van-sales.api';
 import type { VanReversibleCollection } from '../api/van-sales/van-sales-types-b';
 
@@ -66,8 +65,6 @@ interface Props {
 
 export function VanReclassifyCollectionModal({ collection, target, onClose }: Props) {
   const queryClient = useQueryClient();
-  const userRole = useAuthStore((s) => s.user?.role || '');
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin';
 
   const resolvedTarget: VanReclassifyTarget | null =
     target ??
@@ -112,7 +109,7 @@ export function VanReclassifyCollectionModal({ collection, target, onClose }: Pr
       if (!resolvedTarget) throw new Error(isSale ? 'اختر الفاتورة أولاً' : 'اختر الدفعة أولاً');
       if (newChannel === currentChannel) throw new Error('اختر قناة مختلفة عن القناة الحالية');
       if (reason.trim().length < 3) throw new Error('سبب التعديل إجباري');
-      if (!isAdmin && !supervisorPassword.trim()) throw new Error('أدخل كلمة مرور المشرف');
+      if (!supervisorPassword.trim()) throw new Error('أدخل كلمة مرور المشرف');
       const body = {
         newChannel,
         reason: reason.trim(),
@@ -175,7 +172,7 @@ export function VanReclassifyCollectionModal({ collection, target, onClose }: Pr
               mutation.isPending ||
               newChannel === currentChannel ||
               reason.trim().length < 3 ||
-              (!isAdmin && !supervisorPassword.trim())
+              !supervisorPassword.trim()
             }
             onClick={() => mutation.mutate()}
           >
@@ -246,10 +243,10 @@ export function VanReclassifyCollectionModal({ collection, target, onClose }: Pr
             />
           </div>
 
-          {!isAdmin && (
+          {(
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                كلمة مرور المشرف
+                كلمة مرور المشرف (إجبارية)
               </label>
               <input
                 type="password"

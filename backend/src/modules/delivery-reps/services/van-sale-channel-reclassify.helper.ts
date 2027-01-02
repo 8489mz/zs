@@ -75,19 +75,17 @@ export async function reclassifyFieldSaleChannelImpl(
   if (reason.length < 3) {
     throw new AppError('سبب تغيير قناة الدفع إجباري — اكتب سبباً واضحاً', 'RECLASSIFY_REASON_REQUIRED', 400);
   }
-  let actorLabel = auth.username || String(auth.userId || '');
-  const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
-  if (!isAdmin || String(payload.supervisorPassword || '').trim()) {
-    if (!String(payload.supervisorPassword || '').trim()) {
-      throw new AppError(
-        'يرجى إدخال كلمة مرور المشرف لتأكيد تغيير قناة دفع الفاتورة',
-        'SUPERVISOR_PASSWORD_REQUIRED',
-        400,
-      );
-    }
-    const authorized = await authorizeManagerSecret(deps.db, auth, payload.supervisorPassword!);
-    actorLabel = authorized.authorizedByName;
+  // Mahmoud order 2027-01-02: supervisor password + reason for EVERY
+  // channel reclassification, admins included — no silent bypass.
+  if (!String(payload.supervisorPassword || '').trim()) {
+    throw new AppError(
+      'يرجى إدخال كلمة مرور المشرف لتأكيد تغيير قناة دفع الفاتورة',
+      'SUPERVISOR_PASSWORD_REQUIRED',
+      400,
+    );
   }
+  const authorized = await authorizeManagerSecret(deps.db, auth, payload.supervisorPassword!);
+  const actorLabel = authorized.authorizedByName;
 
   return await deps.db.transaction().execute(async (trx: any) => {
     const trxAny: Kysely<any> = trx;

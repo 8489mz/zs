@@ -16,6 +16,7 @@ import {
   tenantBaseCurrency,
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
+import { cleanupDuplicateVanLocations } from './van-orphan-location.helper';
 import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
 import {
   assertNoPendingRepApprovals,
@@ -89,6 +90,9 @@ export class VanVehicleStockAdminService {
   }
 
   async listVehicleStock(tenantId: string) {
+    // INV-VAN-DUPLICATE-WAREHOUSE-CLEANUP: opening vehicle stock safely
+    // deactivates clean unpointed duplicate warehouses (never with stock/history).
+    await cleanupDuplicateVanLocations(this.anyDb, tenantId);
     const alertDaysSetting = await this.anyDb
       .selectFrom('settings')
       .select(['value'])
