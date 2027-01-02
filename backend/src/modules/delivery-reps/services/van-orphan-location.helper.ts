@@ -35,18 +35,40 @@ export async function deactivateOrphanVanLocationIfClean(
     const row = loc.rows[0];
     if (!row || row.location_type !== 'van_stock' || !row.is_active) return false;
 
-    const stock = await sql<{ dirty: string }>`
-      SELECT COUNT(*)::text AS dirty FROM product_location_stock
-      WHERE tenant_id = ${tenantId} AND location_id = ${locationId}
-        AND (qty <> 0 OR COALESCE(reserved_qty, 0) <> 0)
+    const hasReserved = await sql<{ ok: boolean; tbl: boolean }>`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'product_location_stock' AND column_name = 'reserved_qty') AS ok,
+        EXISTS (SELECT 1 FROM information_schema.tables
+        WHERE table_name = 'product_location_stock') AS tbl
     `.execute(db);
+    const stock = !hasReserved.rows[0]?.tbl
+      ? { rows: [{ dirty: '0' }] }
+      : hasReserved.rows[0]?.ok
+        ? await sql<{ dirty: string }>`
+          SELECT COUNT(*)::text AS dirty FROM product_location_stock
+          WHERE tenant_id = ${tenantId} AND location_id = ${locationId}
+            AND (qty <> 0 OR COALESCE(reserved_qty, 0) <> 0)
+        `.execute(db)
+        : await sql<{ dirty: string }>`
+          SELECT COUNT(*)::text AS dirty FROM product_location_stock
+          WHERE tenant_id = ${tenantId} AND location_id = ${locationId} AND qty <> 0
+        `.execute(db);
     if (Number(stock.rows[0]?.dirty || 0) > 0) return false;
 
     for (const check of REFERENCE_CHECKS) {
-      const reg = await sql<{ reg: string | null }>`
-        SELECT to_regclass(${check.table})::text AS reg
+      // Existence pre-check: a missing table/column must never poison an
+      // enclosing transaction (error would abort the caller's whole tx).
+      const cols = [...check.where.matchAll(/([a-z_]+) = \$1/g)].map((m) => m[1]);
+      const exists = await sql<{ ok: boolean }>`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = ${check.table} AND column_name = 'tenant_id'
+        ) AND ${cols.length} = (
+          SELECT COUNT(*) FROM information_schema.columns
+          WHERE table_name = ${check.table} AND column_name = ANY(${cols})
+        ) AS ok
       `.execute(db);
-      if (!reg.rows[0]?.reg) continue;
+      if (!exists.rows[0]?.ok) continue;
       const found = await sql<{ hit: number }>`
         SELECT 1 AS hit FROM ${sql.table(check.table)}
         WHERE tenant_id = ${tenantId}

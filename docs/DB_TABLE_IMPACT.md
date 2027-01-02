@@ -13,8 +13,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 245 (126) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 78 (43) |
-| `journal_entries` | 1 | 15 (6) | 1 | 16 | 237 (93) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 100 (44) |
+| `journal_entries` | 1 | 15 (6) | 1 | 16 | 238 (93) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 101 (44) |
 
 ## `treasury_transactions`
 
@@ -505,7 +505,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts` | 1 | select |
 | `modules/settings` | `backend/src/modules/settings/settings/settings-save.ts` | 1 | select |
 | `modules/storefront` | `backend/src/modules/storefront/services/marketplace-sync-settlements.service.ts` | 1 | select |
-| `modules/treasury` | `backend/src/modules/treasury/treasury-owner-drawings.service.ts` | 3 | raw-sql |
+| `modules/treasury` | `backend/src/modules/treasury/treasury-owner-drawings.service.ts` | 4 | raw-sql |
 | `modules/treasury` | `backend/src/modules/treasury/treasury-reconciliation.service.ts` | 2 | raw-sql |
 | `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 2 | raw-sql |
 
@@ -579,6 +579,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-job-close.service.ts` | 1 | join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-jobs-core.service.ts` | 2 | join |
 | `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts` | 1 | select |
-| `modules/treasury` | `backend/src/modules/treasury/treasury-owner-drawings.service.ts` | 3 | raw-sql |
+| `modules/treasury` | `backend/src/modules/treasury/treasury-owner-drawings.service.ts` | 4 | raw-sql |
 | `modules/treasury` | `backend/src/modules/treasury/treasury-reconciliation.service.ts` | 2 | raw-sql |
 | `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 1 | raw-sql |
