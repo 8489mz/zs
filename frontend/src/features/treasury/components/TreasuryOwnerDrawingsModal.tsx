@@ -98,6 +98,15 @@ export function TreasuryOwnerDrawingsModal({ open, onClose }: Props) {
   const summary = drawingsQuery.data?.summary;
   const drawings = drawingsQuery.data?.drawings || [];
   const openShift = drawingsQuery.data?.actorOpenShift;
+  const mainTreasuryAccount = (accountsQuery.data || []).find((a) => a.code === '1111');
+  const bankBalanceTotal = bankWalletAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const sourceBalances: Array<{ key: string; label: string; balance: number | null }> = [
+    { key: 'main_treasury', label: 'الخزينة الرئيسية (1111)', balance: mainTreasuryAccount?.balance ?? null },
+    { key: 'bank', label: 'البنك / إنستاباي / المحفظة', balance: accountsQuery.data ? bankBalanceTotal : null },
+    ...(openShift
+      ? [{ key: 'cash_drawer', label: `درج ورديتي (${openShift.docNo}) — المتوقع`, balance: openShift.expectedCash }]
+      : []),
+  ];
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
@@ -131,36 +140,66 @@ export function TreasuryOwnerDrawingsModal({ open, onClose }: Props) {
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} dir="rtl">
-        {/* KPI Strip */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+        {/* KPI Strip: all-years profit so withdrawing prior-year profit never reads negative */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' }}>
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px' }}>
-            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
-              صافي ربح السنة ({summary?.currentYear || '—'})
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>أرباح محتجزة وسنين سابقة</div>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
+              {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.priorYearsProfit ?? 0)}
             </div>
+          </div>
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>صافي ربح السنة ({summary?.currentYear || '—'})</div>
             <div style={{ fontSize: '14px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
               {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.currentYearNetProfit ?? 0)}
             </div>
           </div>
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px' }}>
-            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>صافي مسحوبات السنة</div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#b45309', marginTop: '2px' }}>
-              {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.currentYearNetDrawings ?? 0)}
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>إجمالي الربح المتاح للسحب</div>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.totalAvailableProfit ?? 0)}
             </div>
           </div>
-          <div style={{ background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '8px', padding: '8px 10px' }}>
-            <div style={{ fontSize: '11px', color: '#170e5e', fontWeight: 600 }}>رصيد حساب 3300 الحالي</div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#170e5e', marginTop: '2px' }}>
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px' }}>
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>رصيد مسحوبات المالك (3300)</div>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#b45309', marginTop: '2px' }}>
               {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.equityAccountBalance ?? 0)}
             </div>
           </div>
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px' }}>
-            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>الفرق (ربح السنة − مسحوباتها)</div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-              {drawingsQuery.isLoading
-                ? '—'
-                : formatCurrency((summary?.currentYearNetProfit ?? 0) - (summary?.currentYearNetDrawings ?? 0))}
+            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>المتبقي بعد المسحوبات</div>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#170e5e', marginTop: '2px' }}>
+              {drawingsQuery.isLoading ? '—' : formatCurrency(summary?.remainingAfterDrawings ?? 0)}
             </div>
           </div>
+        </div>
+
+        {/* Source balances: where the money actually is, before choosing */}
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${sourceBalances.length}, minmax(0, 1fr))`, gap: '8px' }}>
+          {sourceBalances.map((src) => (
+            <button
+              key={src.key}
+              type="button"
+              onClick={() => {
+                setCashSource(src.key as 'main_treasury' | 'bank' | 'cash_drawer');
+                setRequestKey(makeRequestKey('owner-draw'));
+              }}
+              style={{
+                textAlign: 'right',
+                background: cashSource === src.key ? '#eef2ff' : '#ffffff',
+                border: cashSource === src.key ? '1px solid #170e5e' : '1px solid #e2e8f0',
+                borderRadius: '8px',
+                padding: '8px 10px',
+                cursor: 'pointer',
+                boxSizing: 'border-box',
+              }}
+            >
+              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{src.label}</div>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+                {src.balance == null ? '—' : formatCurrency(src.balance)}
+              </div>
+            </button>
+          ))}
         </div>
 
         {/* 2-Column Body */}
@@ -221,10 +260,10 @@ export function TreasuryOwnerDrawingsModal({ open, onClose }: Props) {
                   setRequestKey(makeRequestKey('owner-draw'));
                 }}
                 options={[
-                  { value: 'main_treasury', label: 'الخزينة الرئيسية (1111)' },
-                  { value: 'bank', label: 'البنك / إنستاباي / المحفظة الإلكترونية' },
+                  { value: 'main_treasury', label: `الخزينة الرئيسية (1111) — الرصيد ${mainTreasuryAccount ? formatCurrency(mainTreasuryAccount.balance) : '—'}` },
+                  { value: 'bank', label: `البنك / إنستاباي / المحفظة الإلكترونية — الرصيد ${formatCurrency(bankBalanceTotal)}` },
                   ...(openShift
-                    ? [{ value: 'cash_drawer', label: `درج ورديتي المفتوحة (${openShift.docNo})` }]
+                    ? [{ value: 'cash_drawer', label: `درج ورديتي المفتوحة (${openShift.docNo}) — المتوقع ${formatCurrency(openShift.expectedCash)}` }]
                     : []),
                 ]}
               />

@@ -204,3 +204,17 @@ select:not([multiple]):disabled {
   overflow: hidden !important;
 }
 
+
+/* Balances/report filters: label never clipped by the chevron, either direction. */
+[dir='rtl'] .toolbar-grid select:not([multiple]),
+[dir='rtl'] .reports-workspace select:not([multiple]) {
+  min-width: 140px;
+  padding-left: 36px !important;
+  padding-right: 12px !important;
+  background-position: left 8px center;
+}
+[dir='ltr'] select:not([multiple]) {
+  padding-left: 12px !important;
+  padding-right: 36px !important;
+  background-position: right 8px center;
+}

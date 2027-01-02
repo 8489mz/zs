@@ -92,9 +92,12 @@ export interface OwnerDrawingsListResponse {
     currentYearNetDrawings: number;
     equityAccountBalance: number;
     currentYearNetProfit: number;
+    priorYearsProfit: number;
+    totalAvailableProfit: number;
+    remainingAfterDrawings: number;
     currentYear: string;
   };
-  actorOpenShift: { id: number; docNo: string } | null;
+  actorOpenShift: { id: number; docNo: string; expectedCash: number } | null;
 }
 
 export interface CreateOwnerDrawingPayload {
